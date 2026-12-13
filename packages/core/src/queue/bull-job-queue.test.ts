@@ -455,5 +455,36 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
       expect(await idle.getJobState('failing')).toBeUndefined();
       expect(await idle.getJobState('waiting')).toBeUndefined();
     });
+
+    it('removeJobs leaves no key and no event-stream entry in Redis that contains the version id', async () => {
+      const { queue, stored } = create();
+      queue.register('process_version', async () => {
+        throw new UnrecoverableError('model unreachable');
+      });
+      await queue.start();
+      await queue.enqueue(job('v1'));
+      await queue.enqueue(job('v2'));
+      await queue.drain();
+      expect(await queue.getJobState('v1')).toBe('failed');
+
+      await queue.removeJobs('v1');
+
+      const redis = new Redis(redisUrl as string);
+      connections.push(redis);
+      const keys = await redis.keys(`${prefix}:${stored.name}:*`);
+      expect(keys.filter((key) => key.includes('v1'))).toEqual([]);
+      const streamEntries: string[][] = [];
+      for (const key of keys) {
+        if ((await redis.type(key)) !== 'stream') continue;
+        for (const [, fields] of await redis.xrange(key, '-', '+')) streamEntries.push(fields);
+      }
+      expect(streamEntries.filter((fields) => fields.some((f) => f.includes('v1')))).toEqual([]);
+      expect(streamEntries.some((fields) => fields.includes('v2'))).toBe(true);
+    });
+
+    it('removeJobs resolves when the version has no job', async () => {
+      const { queue } = create();
+      await expect(queue.removeJobs('missing')).resolves.toBeUndefined();
+    });
   });
 });

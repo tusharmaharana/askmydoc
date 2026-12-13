@@ -15,6 +15,12 @@ export interface JobQueue {
   register<K extends Job['kind']>(kind: K, handler: JobHandler<K>): void;
   /** Resolves once every enqueued job, including ones enqueued meanwhile, has finished. */
   drain(): Promise<void>;
+  /**
+   * Removes every job the version still has in the queue, and anything the queue stored about it,
+   * so a deleted version leaves nothing behind once this resolves. A running job is not stopped;
+   * callers refuse to delete a version while it is processing.
+   */
+  removeJobs(versionId: string): Promise<void>;
 }
 
 export interface JobQueueOptions {
@@ -92,6 +98,11 @@ export function createJobQueue(options: JobQueueOptions = {}): JobQueue {
     },
     register(kind, handler) {
       handlers.set(kind, handler as (job: Job) => Promise<void>);
+    },
+    async removeJobs(versionId) {
+      const kept = waiting.filter((job) => job.versionId !== versionId);
+      waiting.splice(0, waiting.length, ...kept);
+      settleIfIdle();
     },
     drain() {
       if (running === 0 && waiting.length === 0) return Promise.resolve();

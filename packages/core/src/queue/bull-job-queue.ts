@@ -232,6 +232,21 @@ export class BullJobQueue implements JobQueue {
     return (await this.queue.remove(versionId)) === 1;
   }
 
+  /**
+   * Removes the version's job, then every event-stream entry that names the version, so the id is
+   * gone from Redis when this resolves. An active job stays, as in `removeVersionJobs`.
+   */
+  async removeJobs(versionId: string): Promise<void> {
+    await this.removeVersionJobs(versionId);
+    // Removing the job writes a `removed` event carrying its id, so the stream is purged last.
+    const eventsKey = this.queue.toKey('events');
+    const entries = await this.queueConnection.xrange(eventsKey, '-', '+');
+    const matching = entries
+      .filter(([, fields]) => fields.some((field) => field.includes(versionId)))
+      .map(([id]) => id);
+    if (matching.length > 0) await this.queueConnection.xdel(eventsKey, ...matching);
+  }
+
   /** Stops the worker after its current job, waits for failure hooks and closes the connections. */
   async close(): Promise<void> {
     await this.worker?.close();
