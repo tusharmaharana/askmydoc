@@ -53,3 +53,13 @@ export {
   ModelsUnavailableError,
   type ModelClientOptions,
 } from './models/openai-compatible';
+export {
+  markVersionFailedAfterRetries,
+  processVersion,
+  PROCESSING_FAILED,
+  type EmbeddedChunk,
+  type PipelineVersion,
+  type PipelineVersionStatus,
+  type ProcessVersionDeps,
+  type ProcessVersionJob,
+} from './pipeline/process-version';
