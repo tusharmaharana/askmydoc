@@ -14,3 +14,5 @@ files are where that is tested.
 
 The PDFs and the DOCX were generated once with `pdfkit` and `docx`; the generator is not kept, so
 change them by regenerating or editing all affected expectations together.
+Phone numbers in fixtures come from Ofcom's range reserved for drama (`0808 157 0000`–`0999`), so
+none belongs to a real line.
