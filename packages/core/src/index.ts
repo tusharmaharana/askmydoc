@@ -32,6 +32,15 @@ export { FakeEmbedder } from './fakes/embedder';
 export { FakeParser } from './fakes/parser';
 export { LocalFileStore } from './files/local-file-store';
 export {
+  answerQuestion,
+  MIN_SCORE,
+  quoteOf,
+  TOP_K,
+  type AnswerDeps,
+  type Passage,
+  type SearchPassages,
+} from './retrieval/answer';
+export {
   EmptyDocumentError,
   ParserError,
   TextParser,
