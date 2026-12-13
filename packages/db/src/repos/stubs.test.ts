@@ -21,7 +21,6 @@ const stubs = {
   ],
   'chunks-write': ['savePages', 'saveChunks'],
   search: ['searchChunks'],
-  auth: ['upsertGithubUser', 'createSession', 'getSessionUser', 'deleteSession'],
 };
 
 describe('repo signature stubs', () => {

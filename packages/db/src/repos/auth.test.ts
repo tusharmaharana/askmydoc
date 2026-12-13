@@ -1,9 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
 import { truncateUserData } from '../test-support';
-import { ensureUser } from './auth';
+import {
+  createSession,
+  deleteSession,
+  ensureUser,
+  getSessionUser,
+  upsertGithubUser,
+} from './auth';
 
 async function usersWithId(id: string) {
   return ownerDb().execute<{ github_id: number | null; login: string; created_at: Date }>(
@@ -35,5 +41,103 @@ describe('ensureUser', () => {
     expect(await usersWithId(id)).toEqual([
       expect.objectContaining({ github_id: 42, login: 'octocat' }),
     ]);
+  });
+});
+
+function uniqueGithubId(): number {
+  return randomInt(1, 2 ** 47);
+}
+
+function profile(githubId: number, login = `octo-${githubId}`) {
+  return { githubId, login, name: 'Mona Lisa', avatarUrl: 'https://example.com/a.png' };
+}
+
+const inOneHour = () => new Date(Date.now() + 60 * 60 * 1000);
+
+// Each test uses fresh random ids, so rows from other test files can't collide with these.
+describe('upsertGithubUser', () => {
+  it('creates a user for a new GitHub id', async () => {
+    const githubId = uniqueGithubId();
+    const user = await upsertGithubUser(profile(githubId));
+    expect(user).toEqual({ id: expect.any(String), ...profile(githubId) });
+  });
+
+  it('updates the profile of an existing GitHub id and keeps its user id', async () => {
+    const githubId = uniqueGithubId();
+    const first = await upsertGithubUser(profile(githubId, 'old-login'));
+    const updated = await upsertGithubUser({
+      githubId,
+      login: 'new-login',
+      name: null,
+      avatarUrl: null,
+    });
+
+    expect(updated).toEqual({
+      id: first.id,
+      githubId,
+      login: 'new-login',
+      name: null,
+      avatarUrl: null,
+    });
+    const rows = await ownerDb().execute(
+      sql`select login from users where github_id = ${githubId}`,
+    );
+    expect(rows).toEqual([{ login: 'new-login' }]);
+  });
+});
+
+describe('sessions', () => {
+  async function newUser() {
+    return upsertGithubUser(profile(uniqueGithubId()));
+  }
+
+  it('stores only the token hash and returns the session user', async () => {
+    const user = await newUser();
+    const token = randomBytes(32).toString('base64url');
+    const sessionId = createHash('sha256').update(token).digest('hex');
+    const expiresAt = inOneHour();
+
+    await createSession(sessionId, user.id, expiresAt);
+
+    const rows = await ownerDb().execute(
+      sql`select *, expires_at = ${expiresAt.toISOString()}::timestamptz as expiry_matches
+          from sessions where user_id = ${user.id}`,
+    );
+    expect(rows).toEqual([
+      { id: sessionId, user_id: user.id, expires_at: expect.anything(), expiry_matches: true },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(token);
+    expect(await getSessionUser(sessionId)).toEqual(user);
+  });
+
+  it('returns null for an expired session', async () => {
+    const user = await newUser();
+    const sessionId = randomUUID();
+    await createSession(sessionId, user.id, new Date(Date.now() - 1000));
+
+    expect(await getSessionUser(sessionId)).toBeNull();
+  });
+
+  it('returns null for an unknown session', async () => {
+    expect(await getSessionUser(randomUUID())).toBeNull();
+  });
+
+  it('deletes a session so it no longer resolves', async () => {
+    const user = await newUser();
+    const sessionId = randomUUID();
+    await createSession(sessionId, user.id, inOneHour());
+
+    await deleteSession(sessionId);
+
+    expect(await getSessionUser(sessionId)).toBeNull();
+  });
+
+  it('treats deleting an unknown session as a no-op', async () => {
+    const user = await newUser();
+    const keptId = randomUUID();
+    await createSession(keptId, user.id, inOneHour());
+
+    await expect(deleteSession(randomUUID())).resolves.toBeUndefined();
+    expect(await getSessionUser(keptId)).toEqual(user);
   });
 });
