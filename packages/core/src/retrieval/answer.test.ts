@@ -62,6 +62,12 @@ describe('answerQuestion', () => {
     expect(script).not.toHaveBeenCalled();
   });
 
+  it('refuses with no_evidence when the top score is not a number', async () => {
+    const { ask, script } = setup({ hits: [passage(1, { score: Number.NaN })] });
+    expect(await ask()).toEqual(refusal('no_evidence'));
+    expect(script).not.toHaveBeenCalled();
+  });
+
   it('prompts at temperature 0 in JSON mode with passages wrapped as data', async () => {
     const { ask, script } = setup();
     await ask('What is in passage two?');

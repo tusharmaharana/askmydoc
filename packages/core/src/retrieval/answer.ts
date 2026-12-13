@@ -49,7 +49,8 @@ export async function answerQuestion(
 ): Promise<AskResponse> {
   const [vector] = await deps.embedder.embed([question]);
   const hits = await deps.search(userId, vector!, question, TOP_K);
-  if (hits.length === 0 || hits[0]!.score < MIN_SCORE) return refuse('no_evidence');
+  // Negated >= so a NaN score (e.g. from a zero-length vector) refuses instead of slipping past.
+  if (hits.length === 0 || !(hits[0]!.score >= MIN_SCORE)) return refuse('no_evidence');
 
   const reply = await deps.chat.complete(prompt(question, hits), { temperature: 0, json: true });
   const parsed = parseReply(reply, hits.length);
