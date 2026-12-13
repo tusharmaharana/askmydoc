@@ -9,6 +9,9 @@ const ATTEMPTS = 3;
 const DEFAULT_BACKOFF_DELAY_MS = 5000;
 const DRAIN_POLL_MS = 50;
 const READY_WAIT_MS = 2000;
+// BullMQ's event stream keeps job ids (version ids) for up to 10,000 entries by default; a short
+// stream lets them age out soon and keeps removeJobs' scan of it cheap (delete means gone).
+const EVENT_STREAM_MAX_LEN = 100;
 
 /** The only fields stored in Redis for a job; the job kind is stored as the BullMQ job name. */
 type StoredData = { userId: string; versionId: string };
@@ -128,6 +131,7 @@ export class BullJobQueue implements JobQueue {
     this.queue = new Queue<StoredData>(options.queueName ?? 'jobs', {
       connection: this.queueConnection,
       prefix: options.prefix,
+      streams: { events: { maxLen: EVENT_STREAM_MAX_LEN } },
     });
   }
 
