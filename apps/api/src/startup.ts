@@ -1,5 +1,12 @@
 import { PRESET_NAMES, type AppConfig } from '@askmydoc/core';
-import { getEmbeddingConfig, hasEmbeddingColumn, type EmbeddingConfig } from '@askmydoc/db';
+import {
+  getEmbeddingConfig,
+  hasEmbeddingColumn,
+  hasEmbeddingConfigTable,
+  type Drizzle,
+  type EmbeddingConfig,
+  type Tx,
+} from '@askmydoc/db';
 
 /** Thrown when the API must not start; the message says what to fix. */
 export class StartupError extends Error {
@@ -25,9 +32,11 @@ export function resolveFakeAuth(env: NodeJS.ProcessEnv): boolean {
 /**
  * Refuses to start on an unknown preset or a database embedded with another provider, model
  * or size. Only reads `embedding_config`: `migrate` and
- * `reembed` are the only writers.
+ * `reembed` are the only writers. Tests pass `db` to check inside a rolled-back transaction;
+ * it must be the owner connection or one of its transactions, because app_user cannot see
+ * `embedding_config` in information_schema and would get the wrong message.
  */
-export async function checkStartup(config: AppConfig): Promise<void> {
+export async function checkStartup(config: AppConfig, db?: Drizzle | Tx): Promise<void> {
   const { preset } = config;
   if (!PRESET_NAMES.includes(preset.name)) {
     throw new StartupError(
@@ -35,12 +44,17 @@ export async function checkStartup(config: AppConfig): Promise<void> {
     );
   }
 
-  const stored = await getEmbeddingConfig();
+  if (!(await hasEmbeddingConfigTable(db))) {
+    throw new StartupError(
+      'The database has no embedding_config table; run `npm run migrate` first.',
+    );
+  }
+  const stored = await getEmbeddingConfig(db);
   if (!stored) {
     // migrate records the row only when it sizes the column itself, so on a database whose
     // column already exists only reembed (which rebuilds the vectors) can write it.
     throw new StartupError(
-      (await hasEmbeddingColumn())
+      (await hasEmbeddingColumn(db))
         ? 'The database has no embedding_config row, so the model its embeddings came from is ' +
             'unknown. Stop the API and run `npm run reembed` to rebuild them with MODEL_PROVIDER.'
         : 'The database has no embedding_config row; run `npm run migrate` first.',

@@ -12,6 +12,7 @@ export {
   findUnfinishedVersions,
   getEmbeddingConfig,
   hasEmbeddingColumn,
+  hasEmbeddingConfigTable,
   type EmbeddingConfig,
 } from './repos/system';
 export * from './repos/versions';

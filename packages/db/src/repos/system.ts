@@ -53,6 +53,17 @@ export async function hasEmbeddingColumn(db: Drizzle | Tx = ownerDb()): Promise<
 }
 
 /**
+ * Whether migrate has created `embedding_config`; lets the startup check send the user to
+ * `migrate` instead of failing with Postgres's raw error.
+ */
+export async function hasEmbeddingConfigTable(db: Drizzle | Tx = ownerDb()): Promise<boolean> {
+  const rows = await db.execute(sql`
+    select 1 from information_schema.tables
+    where table_schema = current_schema() and table_name = 'embedding_config'`);
+  return rows.length > 0;
+}
+
+/**
  * Writes the single `embedding_config` row, replacing any existing one. Only `migrate`
  * (fresh database) and `reembed` (after rebuilding the column) may call it; pass their
  * transaction as `db` so the row changes together with the column.

@@ -7,6 +7,7 @@ import {
   findUnfinishedVersions,
   getEmbeddingConfig,
   hasEmbeddingColumn,
+  hasEmbeddingConfigTable,
   setEmbeddingConfig,
 } from './system';
 
@@ -97,5 +98,24 @@ describe('hasEmbeddingColumn', () => {
       }),
     ).rejects.toBe(rollback);
     expect(await hasEmbeddingColumn()).toBe(true);
+  });
+});
+
+describe('hasEmbeddingConfigTable', () => {
+  it('is true on the migrated database', async () => {
+    expect(await hasEmbeddingConfigTable()).toBe(true);
+  });
+
+  it('is false before migrate has created embedding_config', async () => {
+    const rollback = new Error('rollback');
+    await expect(
+      ownerDb().transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '1s'`);
+        await tx.execute(sql`drop table embedding_config`);
+        expect(await hasEmbeddingConfigTable(tx)).toBe(false);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(await hasEmbeddingConfigTable()).toBe(true);
   });
 });

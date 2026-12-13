@@ -50,6 +50,24 @@ describe('checkStartup', () => {
     }
   });
 
+  it('names npm run migrate, not a raw Postgres error, when the database was never migrated', async () => {
+    const rollback = new Error('rollback');
+    await expect(
+      ownerDb().transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '1s'`);
+        await tx.execute(sql`drop table embedding_config`);
+        const failure = await checkStartup(qwen, tx).catch((err: unknown) => err);
+        expect(failure).toBeInstanceOf(StartupError);
+        expect(failure).toHaveProperty(
+          'message',
+          expect.stringMatching(/no embedding_config table.*npm run migrate/s),
+        );
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    await expect(checkStartup(qwen)).resolves.toBeUndefined();
+  });
+
   it('never writes embedding_config', async () => {
     const before = await getEmbeddingConfig();
     await checkStartup(openai).catch(() => {});
