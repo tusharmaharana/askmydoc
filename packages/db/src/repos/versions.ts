@@ -1,5 +1,5 @@
 import type { ParsedPage } from '@askmydoc/core';
-import { and, desc, eq, exists, max, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, max, sql } from 'drizzle-orm';
 import { documents, documentVersions } from '../schema';
 import { withUser } from '../with-user';
 import { notImplemented } from './not-implemented';
@@ -105,17 +105,34 @@ export async function listVersions(
 export const getVersionPages =
   notImplemented<(userId: string, versionId: string) => Promise<ParsedPage[]>>('getVersionPages');
 
+// A stale writer (a timed-out run, the final-failure hook, the upload route) must never
+// move a version backwards: in particular `failed` never lands on `ready`, nor `ready` on `failed`.
+const ALLOWED_FROM: Record<VersionStatus, VersionStatus[]> = {
+  pending: [],
+  processing: ['pending', 'processing'],
+  ready: ['processing'],
+  failed: ['pending', 'processing'],
+};
+
 /**
- * Sets a version's status, with its error (for `failed`) or warnings. The error is
- * cleared for any other status; warnings are kept unless new ones are given.
- * @returns false if the version is not found for this user.
+ * Sets a version's status, with its error (for `failed`) or warnings, but only on an
+ * allowed transition: pending→processing, processing→processing, processing→ready,
+ * pending|processing→failed. `details.expectedStatus` restricts the from-status further.
+ * The error is cleared for any status but `failed`; warnings are kept unless new ones are
+ * given. Opens `withUser(userId, …)` itself.
+ * @returns false, writing nothing, if the version is not found for this user or the
+ *   transition is refused.
  */
 export async function setVersionStatus(
   userId: string,
   versionId: string,
   status: VersionStatus,
-  details: { error?: string | null; warnings?: string[] } = {},
+  details: { error?: string | null; warnings?: string[]; expectedStatus?: VersionStatus } = {},
 ): Promise<boolean> {
+  const from = ALLOWED_FROM[status].filter(
+    (allowed) => !details.expectedStatus || allowed === details.expectedStatus,
+  );
+  if (from.length === 0) return false;
   return withUser(userId, async (tx) => {
     const updated = await tx
       .update(documentVersions)
@@ -124,7 +141,13 @@ export async function setVersionStatus(
         error: status === 'failed' ? (details.error ?? null) : null,
         ...(details.warnings && { warnings: details.warnings }),
       })
-      .where(and(eq(documentVersions.id, versionId), eq(documentVersions.userId, userId)))
+      .where(
+        and(
+          eq(documentVersions.id, versionId),
+          eq(documentVersions.userId, userId),
+          inArray(documentVersions.status, from),
+        ),
+      )
       .returning({ id: documentVersions.id });
     return updated.length > 0;
   });

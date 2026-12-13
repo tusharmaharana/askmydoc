@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import { markVersionFailedAfterRetries } from '@askmydoc/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
 import { createDocument, createDocumentWithVersion } from './documents';
@@ -9,6 +10,7 @@ import {
   getVersion,
   listVersions,
   setVersionStatus,
+  type VersionStatus,
 } from './versions';
 
 // Each test uses fresh random ids instead of truncating, so rows from other test runs
@@ -93,24 +95,82 @@ describe('getVersion', () => {
   });
 });
 
+async function versionIn(userId: string, status: VersionStatus) {
+  const { document, version } = await documentWithVersion(userId);
+  await ownerDb().execute(
+    sql`update document_versions set status = ${status}, warnings = '{old}', error = ${
+      status === 'failed' ? 'old error' : null
+    } where id = ${version.id}`,
+  );
+  return { document, version: (await getVersion(userId, version.id))! };
+}
+
+async function readyVersion(userId: string, versionId: string) {
+  await setVersionStatus(userId, versionId, 'processing');
+  await setVersionStatus(userId, versionId, 'ready');
+}
+
+const STATUSES: VersionStatus[] = ['pending', 'processing', 'ready', 'failed'];
+const ALLOWED = new Set([
+  'pending>processing',
+  'processing>processing',
+  'processing>ready',
+  'pending>failed',
+  'processing>failed',
+]);
+const TRANSITIONS = STATUSES.flatMap((from) => STATUSES.map((to) => [from, to] as const));
+
 describe('setVersionStatus', () => {
-  it('sets the status, and the error only for failed', async () => {
+  it.each(TRANSITIONS.filter(([from, to]) => ALLOWED.has(`${from}>${to}`)))(
+    'allows %s -> %s',
+    async (from, to) => {
+      const userId = await newUser();
+      const { version } = await versionIn(userId, from);
+
+      expect(await setVersionStatus(userId, version.id, to, { error: 'boom' })).toBe(true);
+      expect(await getVersion(userId, version.id)).toMatchObject({
+        status: to,
+        error: to === 'failed' ? 'boom' : null,
+      });
+    },
+  );
+
+  it.each(TRANSITIONS.filter(([from, to]) => !ALLOWED.has(`${from}>${to}`)))(
+    'refuses %s -> %s and writes nothing',
+    async (from, to) => {
+      const userId = await newUser();
+      const { version } = await versionIn(userId, from);
+
+      expect(
+        await setVersionStatus(userId, version.id, to, { error: 'boom', warnings: ['new'] }),
+      ).toBe(false);
+      expect(await getVersion(userId, version.id)).toEqual(version);
+    },
+  );
+
+  it('with expectedStatus, writes only from that status', async () => {
     const userId = await newUser();
-    const { version } = await documentWithVersion(userId);
+    const { version: pending } = await versionIn(userId, 'pending');
+    const { version: processing } = await versionIn(userId, 'processing');
+    const details = { error: 'queue failed', expectedStatus: 'pending' } as const;
+
+    expect(await setVersionStatus(userId, processing.id, 'failed', details)).toBe(false);
+    expect(await getVersion(userId, processing.id)).toEqual(processing);
+    expect(await setVersionStatus(userId, pending.id, 'failed', details)).toBe(true);
+    expect(await getVersion(userId, pending.id)).toMatchObject({
+      status: 'failed',
+      error: 'queue failed',
+    });
+  });
+
+  it('with expectedStatus, still refuses a transition that is not allowed', async () => {
+    const userId = await newUser();
+    const { version } = await versionIn(userId, 'pending');
 
     expect(
-      await setVersionStatus(userId, version.id, 'failed', { error: 'model unavailable' }),
-    ).toBe(true);
-    expect(await getVersion(userId, version.id)).toMatchObject({
-      status: 'failed',
-      error: 'model unavailable',
-    });
-
-    expect(await setVersionStatus(userId, version.id, 'processing')).toBe(true);
-    expect(await getVersion(userId, version.id)).toMatchObject({
-      status: 'processing',
-      error: null,
-    });
+      await setVersionStatus(userId, version.id, 'ready', { expectedStatus: 'pending' }),
+    ).toBe(false);
+    expect(await getVersion(userId, version.id)).toEqual(version);
   });
 
   it('stores warnings, and keeps them when none are given', async () => {
@@ -132,8 +192,30 @@ describe('setVersionStatus', () => {
     const { version } = await documentWithVersion(alice);
 
     expect(await setVersionStatus(bob, version.id, 'failed', { error: 'x' })).toBe(false);
-    expect(await setVersionStatus(alice, randomUUID(), 'ready')).toBe(false);
+    expect(await setVersionStatus(alice, randomUUID(), 'processing')).toBe(false);
     expect(await getVersion(alice, version.id)).toMatchObject({ status: 'pending', error: null });
+  });
+});
+
+describe('markVersionFailedAfterRetries with the real setVersionStatus', () => {
+  const job = (userId: string, versionId: string) => ({ kind: 'process_version' as const, userId, versionId });
+
+  it('is a no-op on a version a timed-out run already made ready (#65)', async () => {
+    const userId = await newUser();
+    const { version } = await versionIn(userId, 'ready');
+
+    await markVersionFailedAfterRetries({ setVersionStatus }, job(userId, version.id), new Error());
+
+    expect(await getVersion(userId, version.id)).toEqual(version);
+  });
+
+  it('marks a processing version failed', async () => {
+    const userId = await newUser();
+    const { version } = await versionIn(userId, 'processing');
+
+    await markVersionFailedAfterRetries({ setVersionStatus }, job(userId, version.id), new Error());
+
+    expect(await getVersion(userId, version.id)).toMatchObject({ status: 'failed' });
   });
 });
 
@@ -141,7 +223,7 @@ describe('activateVersion', () => {
   it("makes a ready version the document's active version", async () => {
     const userId = await newUser();
     const { document, version } = await documentWithVersion(userId);
-    await setVersionStatus(userId, version.id, 'ready');
+    await readyVersion(userId, version.id);
 
     expect(await activateVersion(userId, document.id, version.id)).toBe(true);
     expect(await activeVersionId(document.id)).toBe(version.id);
@@ -162,7 +244,7 @@ describe('activateVersion', () => {
     const userId = await newUser();
     const { document } = await documentWithVersion(userId);
     const { version: other } = await documentWithVersion(userId);
-    await setVersionStatus(userId, other.id, 'ready');
+    await readyVersion(userId, other.id);
 
     expect(await activateVersion(userId, document.id, other.id)).toBe(false);
     expect(await activeVersionId(document.id)).toBeNull();
@@ -172,7 +254,7 @@ describe('activateVersion', () => {
     const alice = await newUser();
     const bob = await newUser();
     const { document, version } = await documentWithVersion(alice);
-    await setVersionStatus(alice, version.id, 'ready');
+    await readyVersion(alice, version.id);
 
     expect(await activateVersion(bob, document.id, version.id)).toBe(false);
     expect(await activateVersion(alice, randomUUID(), version.id)).toBe(false);
@@ -186,7 +268,7 @@ describe('listVersions', () => {
     const { document, version: v1 } = await documentWithVersion(userId);
     const v2 = await createVersion(userId, upload(document.id));
     const v3 = await createVersion(userId, upload(document.id));
-    await setVersionStatus(userId, v2!.id, 'ready');
+    await readyVersion(userId, v2!.id);
     await activateVersion(userId, document.id, v2!.id);
 
     const versions = await listVersions(userId, document.id);

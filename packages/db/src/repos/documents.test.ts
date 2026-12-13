@@ -103,6 +103,7 @@ describe('listDocuments', () => {
       title: 'Ready',
       version: upload(),
     });
+    await setVersionStatus(userId, v1.id, 'processing');
     await setVersionStatus(userId, v1.id, 'ready');
     await activateVersion(userId, ready.id, v1.id);
     const v2 = await createVersion(userId, upload(ready.id));

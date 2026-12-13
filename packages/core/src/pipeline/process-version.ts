@@ -39,7 +39,7 @@ export type EmbeddedChunk = ChunkDraft & { embedding: number[] };
 export interface ProcessVersionDeps {
   /** The user's version, or null if not found. */
   getVersion(userId: string, versionId: string): Promise<PipelineVersion | null>;
-  /** @returns false if the version is not found for this user. */
+  /** @returns false if the version is not found for this user or the transition is refused. */
   setVersionStatus(
     userId: string,
     versionId: string,
@@ -102,7 +102,8 @@ function errorCode(error: unknown): string | undefined {
 
 /**
  * The queue's final-failure hook: after the last attempt, marks the version failed with
- * a fixed message ("model unavailable" for a model outage).
+ * a fixed message ("model unavailable" for a model outage). The repo's guarded write makes
+ * this a no-op on a version a timed-out run already made `ready`.
  */
 export async function markVersionFailedAfterRetries(
   deps: Pick<ProcessVersionDeps, 'setVersionStatus'>,

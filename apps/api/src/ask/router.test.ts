@@ -51,6 +51,7 @@ async function seedDocument(userId: string, text: string) {
   await saveChunks(userId, versionId, [
     { page: 1, isTable: false, ordinal: 0, text, embedding: embedding! },
   ]);
+  await setVersionStatus(userId, versionId, 'processing');
   await setVersionStatus(userId, versionId, 'ready');
   await activateVersion(userId, document.id, versionId);
   return { documentId: document.id, versionId };
