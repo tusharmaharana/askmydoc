@@ -46,7 +46,8 @@ export interface NewVersion {
 
 /** Outcome of {@link deleteVersion}. */
 export type DeleteVersionResult =
-  { outcome: 'deleted'; storagePath: string } | { outcome: 'not_found' } | { outcome: 'active' };
+  | { outcome: 'deleted'; storagePath: string }
+  | { outcome: 'not_found' | 'wrong_document' | 'active' | 'processing' };
 
 /** Adds a `pending` version with the document's next `versionNo`; null if the document is not found. */
 export async function createVersion(userId: string, input: NewVersion): Promise<Version | null> {
@@ -202,14 +203,42 @@ export async function activateVersion(
 }
 
 /**
- * Deletes an inactive version with its pages and chunks. The active version is refused
- * (also enforced by a database trigger). A version still `pending` or `processing`
- * (including between job retries) is refused too, so a delete never races a running job:
- * the route answers 409 `processing`. Track C adds that outcome to
- * {@link DeleteVersionResult} and also removes the version's queue job. On success returns
- * the storage path so the caller deletes the file too.
+ * Deletes an inactive version of a document; its pages and chunks go with it by cascade.
+ * Locks the document row like {@link activateVersion}, so the two can't race. Opens
+ * `withUser(userId, …)` itself.
+ * @returns `deleted` with the storage path, for the caller to delete the file after commit;
+ *   `not_found` if the document or version is not found for this user; `wrong_document` if
+ *   the version belongs to another document; `active` for the active version (a database
+ *   trigger also refuses it); `processing` for a `pending` or `processing` version (also
+ *   between job retries), so a delete never races a running job. Only `deleted` writes.
  */
-export const deleteVersion =
-  notImplemented<(userId: string, versionId: string) => Promise<DeleteVersionResult>>(
-    'deleteVersion',
-  );
+export async function deleteVersion(
+  userId: string,
+  documentId: string,
+  versionId: string,
+): Promise<DeleteVersionResult> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx
+      .select({ activeVersionId: documents.activeVersionId })
+      .from(documents)
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+      .for('update');
+    if (!document) return { outcome: 'not_found' };
+    const [version] = await tx
+      .select({ documentId: documentVersions.documentId, status: documentVersions.status })
+      .from(documentVersions)
+      .where(and(eq(documentVersions.id, versionId), eq(documentVersions.userId, userId)));
+    if (!version) return { outcome: 'not_found' };
+    if (version.documentId !== documentId) return { outcome: 'wrong_document' };
+    if (document.activeVersionId === versionId) return { outcome: 'active' };
+    if (version.status === 'pending' || version.status === 'processing') {
+      return { outcome: 'processing' };
+    }
+    // ready and failed are final, so the status read above can't go stale before this delete.
+    const [deleted] = await tx
+      .delete(documentVersions)
+      .where(eq(documentVersions.id, versionId))
+      .returning({ storagePath: documentVersions.storagePath });
+    return { outcome: 'deleted', storagePath: deleted!.storagePath };
+  });
+}

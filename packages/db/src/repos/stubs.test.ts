@@ -3,7 +3,7 @@ import * as db from '../index';
 
 const stubs = {
   documents: ['deleteDocument'],
-  versions: ['getVersionPages', 'deleteVersion'],
+  versions: ['getVersionPages'],
 };
 
 describe('repo signature stubs', () => {

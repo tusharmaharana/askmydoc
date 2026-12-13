@@ -21,6 +21,7 @@ import { getEmbeddingConfig } from './system';
 import {
   activateVersion,
   createVersion,
+  deleteVersion,
   getVersion,
   listVersions,
   setVersionStatus,
@@ -465,5 +466,100 @@ describe('processVersion with the real repos: highest version number wins (#67)'
 
     expect(await getVersion(userId, v2)).toMatchObject({ status: 'failed' });
     expect(await activeVersionId(documentId)).toBe(v1);
+  });
+});
+
+async function versionExists(versionId: string): Promise<boolean> {
+  const rows = await ownerDb().execute(
+    sql`select 1 from document_versions where id = ${versionId}`,
+  );
+  return rows.length > 0;
+}
+
+describe('deleteVersion', () => {
+  it.each(['ready', 'failed'] as const)(
+    'deletes an inactive %s version and returns its storage path',
+    async (status) => {
+      const userId = await newUser();
+      const { document, v1, v2 } = await twoReadyVersions(userId);
+      await activateVersion(userId, document.id, v2);
+      if (status === 'failed') {
+        await ownerDb().execute(
+          sql`update document_versions set status = 'failed' where id = ${v1}`,
+        );
+      }
+
+      expect(await deleteVersion(userId, document.id, v1)).toEqual({
+        outcome: 'deleted',
+        storagePath: `user/${v1}`,
+      });
+      expect(await versionExists(v1)).toBe(false);
+      expect(await activeVersionId(document.id)).toBe(v2);
+    },
+  );
+
+  it('refuses the active version and deletes nothing', async () => {
+    const userId = await newUser();
+    const { document, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v2);
+
+    expect(await deleteVersion(userId, document.id, v2)).toEqual({ outcome: 'active' });
+    expect(await versionExists(v2)).toBe(true);
+  });
+
+  it.each(['pending', 'processing'] as const)(
+    'refuses a %s version and deletes nothing',
+    async (status) => {
+      const userId = await newUser();
+      const { document, version } = await versionIn(userId, status);
+
+      expect(await deleteVersion(userId, document.id, version.id)).toEqual({
+        outcome: 'processing',
+      });
+      expect(await versionExists(version.id)).toBe(true);
+    },
+  );
+
+  it('answers wrong_document for a version of another document', async () => {
+    const userId = await newUser();
+    const { document } = await documentWithVersion(userId);
+    const { version: other } = await versionIn(userId, 'failed');
+
+    expect(await deleteVersion(userId, document.id, other.id)).toEqual({
+      outcome: 'wrong_document',
+    });
+    expect(await versionExists(other.id)).toBe(true);
+  });
+
+  it("answers not_found for a missing id or another user's document and version", async () => {
+    const alice = await newUser();
+    const bob = await newUser();
+    const { document, version } = await versionIn(alice, 'failed');
+    const { document: bobs } = await documentWithVersion(bob);
+
+    expect(await deleteVersion(alice, document.id, randomUUID())).toEqual({ outcome: 'not_found' });
+    expect(await deleteVersion(alice, randomUUID(), version.id)).toEqual({ outcome: 'not_found' });
+    expect(await deleteVersion(bob, document.id, version.id)).toEqual({ outcome: 'not_found' });
+    expect(await deleteVersion(bob, bobs.id, version.id)).toEqual({ outcome: 'not_found' });
+    expect(await versionExists(version.id)).toBe(true);
+  });
+
+  it('never deletes a version that an activation racing it makes active', async () => {
+    const userId = await newUser();
+    const { document, v1, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v1);
+
+    const [activated, deleted] = await Promise.all([
+      activateVersion(userId, document.id, v2),
+      deleteVersion(userId, document.id, v2),
+    ]);
+
+    if (activated) {
+      expect(deleted).toEqual({ outcome: 'active' });
+      expect(await activeVersionId(document.id)).toBe(v2);
+    } else {
+      expect(deleted).toMatchObject({ outcome: 'deleted' });
+      expect(await activeVersionId(document.id)).toBe(v1);
+    }
   });
 });
