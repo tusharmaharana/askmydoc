@@ -15,7 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b",
     "lint": "eslint .",
-    "migrate": "echo \"migrate: wired up in a later task\"",
+    "migrate": "npm run migrate -w @askmydoc/db",
     "reembed": "echo \"reembed: wired up in a later task\""
   },
   "devDependencies": {

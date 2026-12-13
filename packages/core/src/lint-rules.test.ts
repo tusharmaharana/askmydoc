@@ -120,6 +120,7 @@ describe('typecheck coverage', () => {
       'packages/core/vitest.config.ts',
       'packages/db/vitest.config.ts',
       'packages/shared/vitest.config.ts',
+      'packages/db/drizzle.config.ts',
     ];
     expect(expected.filter((f) => !files.has(`${repoRoot}${f}`))).toEqual([]);
   });
