@@ -5,6 +5,7 @@
     { "path": "apps/web" },
     { "path": "packages/shared" },
     { "path": "packages/db" },
-    { "path": "packages/core" }
+    { "path": "packages/core" },
+    { "path": "tsconfig.tools.json" }
   ]
 }

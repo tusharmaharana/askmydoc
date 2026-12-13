@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "allowImportingTsExtensions": true,
+    "outDir": "dist/tools"
+  },
+  "include": [
+    "eslint.config.js",
+    "vitest.config.ts",
+    "vitest.test-env.ts",
+    "apps/*/vitest.config.ts",
+    "packages/*/vitest.config.ts",
+    "packages/*/drizzle.config.ts"
+  ]
+}
