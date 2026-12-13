@@ -390,7 +390,7 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
       await queue.drain();
       expect(await queue.getJobState('v1')).toBe('failed');
 
-      expect(await queue.removeFailedJob('v1')).toBe(true);
+      expect(await queue.removeFinishedJob('v1')).toBe(true);
       expect(await queue.getJobState('v1')).toBeUndefined();
       await queue.enqueue(job('v1'));
       await queue.drain();
@@ -398,12 +398,25 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
       expect(calls).toBe(4);
     });
 
-    it('leaves a job that has not failed alone', async () => {
+    it('removes a completed job so the version can be enqueued again', async () => {
+      const { queue, stored } = create();
+      queue.register('process_version', async () => {});
+      // Only a job stored without removeOnComplete stays completed; BullJobQueue never keeps one.
+      await stored.add('process_version', { userId: 'user-1', versionId: 'v1' }, { jobId: 'v1' });
+      await queue.start();
+      await queue.drain();
+      expect(await queue.getJobState('v1')).toBe('completed');
+
+      expect(await queue.removeFinishedJob('v1')).toBe(true);
+      expect(await queue.getJobState('v1')).toBeUndefined();
+    });
+
+    it('leaves a job that has not finished alone', async () => {
       const { queue } = create();
       await queue.enqueue(job('v1'));
 
-      expect(await queue.removeFailedJob('v1')).toBe(false);
-      expect(await queue.removeFailedJob('missing')).toBe(false);
+      expect(await queue.removeFinishedJob('v1')).toBe(false);
+      expect(await queue.removeFinishedJob('missing')).toBe(false);
       expect(await queue.getJobState('v1')).toBe('waiting');
     });
 

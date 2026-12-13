@@ -203,9 +203,13 @@ export class BullJobQueue implements JobQueue {
     }
   }
 
-  /** Removes the version's job only if it has failed, so the rescan can enqueue it again. */
-  async removeFailedJob(versionId: string): Promise<boolean> {
-    if ((await this.getJobState(versionId)) !== 'failed') return false;
+  /**
+   * Removes the version's job only if it has failed or completed, so the rescan can enqueue it
+   * again; BullMQ ignores a new job under the id of one it still holds.
+   */
+  async removeFinishedJob(versionId: string): Promise<boolean> {
+    const state = await this.getJobState(versionId);
+    if (state !== 'failed' && state !== 'completed') return false;
     return (await this.queue.remove(versionId)) === 1;
   }
 

@@ -5,7 +5,9 @@ import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { ModelsUnavailableError, type FileStore, type Job } from '@askmydoc/core';
 import { closeConnections } from '@askmydoc/db';
 import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
+import { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
+import { Redis } from 'ioredis';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logJobFailure, startServer, type StartedServer } from './server';
@@ -234,12 +236,22 @@ describe('startServer', () => {
   });
 
   describe.skipIf(!process.env.REDIS_URL)('on Redis (needs REDIS_URL)', () => {
+    const bullQueue = { queueName: `server-${randomUUID()}`, prefix: 'askmydoc-test' };
+
+    afterAll(async () => {
+      const connection = new Redis(process.env.REDIS_URL as string, { maxRetriesPerRequest: null });
+      const stored = new Queue(bullQueue.queueName, { connection, prefix: bullQueue.prefix });
+      await stored.obliterate({ force: true });
+      await stored.close();
+      await connection.quit();
+    });
+
     it('registers handlers, starts the worker and re-adds unfinished versions to BullMQ', async () => {
       const unfinished = await pendingVersion();
       const handled: Job[] = [];
       started = await startServer({
         ...withoutQueue({ ...testEnv, REDIS_URL: process.env.REDIS_URL }),
-        bullQueue: { queueName: `server-${randomUUID()}`, prefix: 'askmydoc-test' },
+        bullQueue,
         registerJobHandlers: (queue) =>
           queue.register('process_version', async (job) => {
             handled.push(job);

@@ -13,8 +13,8 @@ function fakeQueue(states: Record<string, QueuedJobState>) {
     async getJobState(versionId) {
       return states[versionId];
     },
-    async removeFailedJob(versionId) {
-      if (states[versionId] !== 'failed') return false;
+    async removeFinishedJob(versionId) {
+      if (states[versionId] !== 'failed' && states[versionId] !== 'completed') return false;
       removed.push(versionId);
       delete states[versionId];
       return true;
@@ -40,6 +40,17 @@ describe('rescanUnfinished', () => {
 
   it('removes a failed job and adds a new one', async () => {
     const { queue, enqueued, removed } = fakeQueue({ v1: 'failed' });
+
+    expect(await rescanUnfinished(queue, unfinished('v1'))).toBe(1);
+
+    expect(removed).toEqual(['v1']);
+    expect(enqueued).toEqual([{ kind: 'process_version', userId: 'user-of-v1', versionId: 'v1' }]);
+  });
+
+  // removeOnComplete keeps no completed jobs, so one left for an unfinished version is an
+  // anomaly; BullMQ would ignore a new job under its id and the version would never run.
+  it('removes a completed job of an unfinished version and adds a new one', async () => {
+    const { queue, enqueued, removed } = fakeQueue({ v1: 'completed' });
 
     expect(await rescanUnfinished(queue, unfinished('v1'))).toBe(1);
 
