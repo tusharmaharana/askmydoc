@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: askmydoc_owner
+      POSTGRES_DB: askmydoc
+    # POSTGRES_PASSWORD and APP_USER_PASSWORD come from .env.local so no password is committed.
+    env_file:
+      - path: .env.local
+        required: true
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP, not the socket: the init scripts run on a socket-only server, so this
+      # only passes once initialisation has finished and the real server is up.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U askmydoc_owner -d askmydoc']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:

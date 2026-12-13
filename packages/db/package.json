@@ -3,5 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "main": "src/index.ts"
+  "main": "src/index.ts",
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^3.4.11"
+  }
 }
