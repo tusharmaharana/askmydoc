@@ -9,9 +9,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { errorHandler } from '../middleware/error-handler';
 import { requireUser } from './require-user';
 
-function echoApp() {
+function echoApp(fakeAuth = true) {
   const app = express();
-  app.get('/whoami', requireUser, (req, res) => {
+  app.get('/whoami', requireUser({ fakeAuth }), (req, res) => {
     res.json({ userId: req.userId });
   });
   app.use(errorHandler);
@@ -50,26 +50,11 @@ describe('fake requireUser', () => {
     },
   );
 
-  it('ignores the header in production without AUTH_MODE=fake', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('AUTH_MODE', '');
-    const req = request(echoApp()).get('/whoami').set('x-test-user-id', randomUUID());
-    await expectUnauthorized(await req);
-  });
-
-  it('ignores the header in development without AUTH_MODE=fake', async () => {
-    vi.stubEnv('NODE_ENV', 'development');
-    vi.stubEnv('AUTH_MODE', '');
-    const req = request(echoApp()).get('/whoami').set('x-test-user-id', randomUUID());
-    await expectUnauthorized(await req);
-  });
-
-  it('accepts the header in development with AUTH_MODE=fake', async () => {
-    vi.stubEnv('NODE_ENV', 'development');
+  it('ignores the header when fake auth is off, whatever the process environment', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('AUTH_MODE', 'fake');
-    const id = randomUUID();
-    const res = await request(echoApp()).get('/whoami').set('x-test-user-id', id);
-    expect(res.body).toEqual({ userId: id });
+    const req = request(echoApp(false)).get('/whoami').set('x-test-user-id', randomUUID());
+    await expectUnauthorized(await req);
   });
 
   it('creates the users row for a new id once, however many requests', async () => {

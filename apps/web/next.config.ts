@@ -13,9 +13,10 @@ function apiPort(): string {
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
-  // Same origin for the browser, so the session cookie (spec A) needs no CORS.
+  // Same origin for the browser, so the session cookie (spec A) needs no CORS. 127.0.0.1, not
+  // localhost: the API binds IPv4 loopback by default, and localhost may resolve to ::1.
   async rewrites() {
-    return [{ source: '/api/:path*', destination: `http://localhost:${apiPort()}/api/:path*` }];
+    return [{ source: '/api/:path*', destination: `http://127.0.0.1:${apiPort()}/api/:path*` }];
   },
 };
 

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { ModelsUnavailableError, type Job } from '@askmydoc/core';
 import { closeConnections } from '@askmydoc/db';
 import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
@@ -62,6 +64,45 @@ describe('startServer', () => {
   it('refuses to start with AUTH_MODE=fake in production', async () => {
     const env = { ...testEnv, NODE_ENV: 'production', AUTH_MODE: 'fake' };
     await expect(startServer(options(env))).rejects.toThrow(/AUTH_MODE/);
+  });
+
+  it('refuses to start with AUTH_MODE=fake and no NODE_ENV, as under npm start', async () => {
+    const env = { ...testEnv, NODE_ENV: undefined, AUTH_MODE: 'fake' };
+    await expect(startServer(options(env))).rejects.toThrow(/AUTH_MODE=fake/);
+  });
+
+  it('starts with AUTH_MODE=fake in development and warns loudly', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const env = { ...testEnv, NODE_ENV: 'development', AUTH_MODE: 'fake' };
+    server = await startServer(options(env));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/AUTH_MODE=fake.*any user/));
+    const res = await request(server).get('/api/documents').set('x-test-user-id', randomUUID());
+    expect(res.status).not.toBe(401);
+  });
+
+  // The test process itself runs with NODE_ENV=test; the middleware must follow the
+  // environment the server was started with, not process.env.
+  it('rejects the fake header when the injected env turns fake auth off', async () => {
+    server = await startServer(options({ ...testEnv, NODE_ENV: 'production' }));
+    const res = await request(server).get('/api/documents').set('x-test-user-id', randomUUID());
+    expect(res.status).toBe(401);
+  });
+
+  it('listens on 127.0.0.1 unless API_HOST is set', async () => {
+    server = await startServer(options(testEnv));
+    expect((server.address() as AddressInfo).address).toBe('127.0.0.1');
+    await new Promise((resolve) => server!.close(resolve));
+
+    server = await startServer(options({ ...testEnv, API_HOST: '0.0.0.0' }));
+    expect((server.address() as AddressInfo).address).toBe('0.0.0.0');
+  });
+
+  it('npm run dev starts the api with NODE_ENV=development', () => {
+    const rootPackage = new URL('../../../package.json', import.meta.url);
+    const { scripts } = JSON.parse(readFileSync(rootPackage, 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    expect(scripts.dev).toMatch(/NODE_ENV=development concurrently/);
   });
 
   it('resumes unfinished versions after registering job handlers', async () => {

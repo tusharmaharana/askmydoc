@@ -20,6 +20,11 @@ export interface AppDeps {
   models: { chat: ChatModel; embedder: Embedder };
   queue: JobQueue;
   fileStore: FileStore;
+  /**
+   * Whether `requireUser` accepts the `x-test-user-id` header. Decided once at boot by
+   * `resolveFakeAuth`, which also refuses to start when it isn't allowed.
+   */
+  fakeAuth: boolean;
 }
 
 // Spec 0 owns this file: tracks fill their routers, so none of them edits it before spec F.
@@ -30,8 +35,9 @@ export function createApp(deps: AppDeps): Express {
 
   app.get('/api/health', healthHandler(deps));
   app.use('/api/auth', createAuthRouter(deps));
-  app.use('/api/documents', requireUser, createDocumentsRouter(deps));
-  app.use('/api/ask', requireUser, createAskRouter(deps));
+  const authenticated = requireUser({ fakeAuth: deps.fakeAuth });
+  app.use('/api/documents', authenticated, createDocumentsRouter(deps));
+  app.use('/api/ask', authenticated, createAskRouter(deps));
 
   app.use(notFound);
   app.use(errorHandler);

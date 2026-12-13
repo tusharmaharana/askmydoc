@@ -10,16 +10,18 @@ import { sendError } from '../middleware/error-handler';
 
 const UserId = z.uuid();
 
-function fakeAuthEnabled(env: NodeJS.ProcessEnv): boolean {
-  return env.NODE_ENV === 'test' || env.AUTH_MODE === 'fake';
+/**
+ * Middleware that sets `req.userId` for a signed-in user, or answers 401 `unauthorized`.
+ * `fakeAuth` comes from `AppDeps`, decided once at boot by `resolveFakeAuth`, so the startup
+ * guard and the middleware can't disagree.
+ */
+export function requireUser({ fakeAuth }: { fakeAuth: boolean }): RequestHandler {
+  return async (req, res, next) => {
+    const userId = fakeAuth ? UserId.safeParse(req.get('x-test-user-id')) : null;
+    if (!userId?.success) return sendError(res, 401, 'unauthorized', 'Sign in to continue');
+    // User-data rows reference users(id), so the fake user must exist before any is written.
+    await ensureUser(userId.data);
+    req.userId = userId.data;
+    next();
+  };
 }
-
-/** Sets `req.userId` for a signed-in user, or answers 401 `unauthorized`. */
-export const requireUser: RequestHandler = async (req, res, next) => {
-  const userId = fakeAuthEnabled(process.env) ? UserId.safeParse(req.get('x-test-user-id')) : null;
-  if (!userId?.success) return sendError(res, 401, 'unauthorized', 'Sign in to continue');
-  // User-data rows reference users(id), so the fake user must exist before any is written.
-  await ensureUser(userId.data);
-  req.userId = userId.data;
-  next();
-};

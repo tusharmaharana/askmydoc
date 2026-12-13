@@ -16,13 +16,14 @@ export const testEnv = {
   OLLAMA_BASE_URL: 'http://ollama.invalid/v1',
 };
 
-/** App dependencies built from fakes: no model server, inline queue, temp-dir file store. */
+/** App dependencies built from fakes: no model server, inline queue, temp-dir file store, fake auth. */
 export function testDeps(embedder: Embedder = new FakeEmbedder(1024)): AppDeps {
   return {
     config: loadConfig(testEnv),
     models: { chat: new FakeChatModel(() => 'ok'), embedder },
     queue: createJobQueue({ inline: true }),
     fileStore: new LocalFileStore(mkdtempSync(join(tmpdir(), 'askmydoc-api-'))),
+    fakeAuth: true,
   };
 }
 

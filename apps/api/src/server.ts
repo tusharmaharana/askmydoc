@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createJobQueue,
@@ -12,9 +13,10 @@ import {
 import { closeConnections, findUnfinishedVersions } from '@askmydoc/db';
 import { createApp, type AppDeps } from './app';
 import { modelsReachability } from './health';
-import { checkStartup } from './startup';
+import { checkStartup, resolveFakeAuth } from './startup';
 
-export interface ServerOptions extends Partial<Omit<AppDeps, 'config'>> {
+// fakeAuth is not an option: it always comes from env, through the same check that may refuse to start.
+export interface ServerOptions extends Partial<Omit<AppDeps, 'config' | 'fakeAuth'>> {
   env: NodeJS.ProcessEnv;
   port: number;
   /** Registers the job handlers; runs before unfinished versions are re-enqueued, so none is dropped. */
@@ -23,11 +25,22 @@ export interface ServerOptions extends Partial<Omit<AppDeps, 'config'>> {
 
 const uploadsDir = fileURLToPath(new URL('../../../data/uploads', import.meta.url));
 const DEFAULT_PORT = 4000;
+// Loopback only by default: the API trusts whatever reaches it in fake-auth mode, and the
+// browser talks to it through the Next.js rewrite on the same machine.
+const DEFAULT_HOST = '127.0.0.1';
 
 /** Checks the configuration, resumes unfinished jobs and starts listening. Throws if it must not start. */
 export async function startServer(options: ServerOptions): Promise<Server> {
   const config = loadConfig(options.env);
-  await checkStartup(config, options.env);
+  const fakeAuth = resolveFakeAuth(options.env);
+  await checkStartup(config);
+  // Test runs are not exposed; anywhere else a forgotten AUTH_MODE=fake must be hard to miss.
+  if (fakeAuth && options.env.NODE_ENV !== 'test') {
+    console.warn(
+      '!!! AUTH_MODE=fake: any client that reaches this API can act as any user with the ' +
+        'x-test-user-id header. Local development only; never expose this server. !!!',
+    );
+  }
 
   const deps: AppDeps = {
     config,
@@ -35,12 +48,14 @@ export async function startServer(options: ServerOptions): Promise<Server> {
     // Concurrency 1 (the queue's default): embedding on one local GPU gains nothing from more.
     queue: options.queue ?? createJobQueue(),
     fileStore: options.fileStore ?? new LocalFileStore(uploadsDir),
+    fakeAuth,
   };
   options.registerJobHandlers?.(deps.queue);
   const resumed = await resumePending(deps.queue, findUnfinishedVersions);
   if (resumed > 0) console.log(`Resumed ${resumed} unfinished version(s).`);
 
-  const server = createApp(deps).listen(options.port);
+  const host = options.env.API_HOST?.trim() || DEFAULT_HOST;
+  const server = createApp(deps).listen(options.port, host);
   await once(server, 'listening');
 
   // Model reachability is not a startup condition: warn and keep serving.
@@ -57,7 +72,8 @@ export async function startServer(options: ServerOptions): Promise<Server> {
 async function main(): Promise<void> {
   const port = Number(process.env.API_PORT) || DEFAULT_PORT;
   const server = await startServer({ env: process.env, port });
-  console.log(`API listening on http://localhost:${port}`);
+  const { address } = server.address() as AddressInfo;
+  console.log(`API listening on http://${address}:${port}`);
   const shutdown = () => server.close(() => void closeConnections());
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);

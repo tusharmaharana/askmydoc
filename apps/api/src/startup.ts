@@ -6,30 +6,34 @@ export class StartupError extends Error {
   override name = 'StartupError';
 }
 
-function checkAuthMode(env: NodeJS.ProcessEnv): void {
-  if (env.AUTH_MODE === 'fake' && env.NODE_ENV === 'production') {
-    throw new StartupError(
-      'AUTH_MODE=fake lets anyone act as any user; it is refused with NODE_ENV=production.',
-    );
-  }
+/**
+ * Whether the API accepts the fake `x-test-user-id` header: always under NODE_ENV=test, and
+ * with AUTH_MODE=fake only under NODE_ENV=development (`npm run dev` sets it). Any other
+ * NODE_ENV, including none (`npm start`), refuses AUTH_MODE=fake, because the header lets
+ * anyone who can reach the API act as any user.
+ */
+export function resolveFakeAuth(env: NodeJS.ProcessEnv): boolean {
+  if (env.NODE_ENV === 'test') return true;
+  if (env.AUTH_MODE !== 'fake') return false;
+  if (env.NODE_ENV === 'development') return true;
+  throw new StartupError(
+    `AUTH_MODE=fake lets anyone act as any user; it is allowed only with NODE_ENV=development ` +
+      `(set by \`npm run dev\`) or test, not ${env.NODE_ENV ? `NODE_ENV=${env.NODE_ENV}` : 'an unset NODE_ENV'}.`,
+  );
 }
 
 /**
- * Refuses to start on an unknown preset, fake auth in production, or a database embedded
- * with another provider, model or size. Only reads `embedding_config`: `migrate` and
+ * Refuses to start on an unknown preset or a database embedded with another provider, model
+ * or size. Only reads `embedding_config`: `migrate` and
  * `reembed` are the only writers.
  */
-export async function checkStartup(
-  config: AppConfig,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<void> {
+export async function checkStartup(config: AppConfig): Promise<void> {
   const { preset } = config;
   if (!PRESET_NAMES.includes(preset.name)) {
     throw new StartupError(
       `Unknown model preset "${preset.name}" (one of: ${PRESET_NAMES.join(', ')}).`,
     );
   }
-  checkAuthMode(env);
 
   const stored = await getEmbeddingConfig();
   if (!stored) {
