@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { closeConnections, ownerDb } from '@askmydoc/db';
-import { truncateUserData } from '@askmydoc/db/testing';
+import { closeConnections } from '@askmydoc/db';
+import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { ApiError } from '@askmydoc/shared';
 import { sql } from 'drizzle-orm';
 import express from 'express';

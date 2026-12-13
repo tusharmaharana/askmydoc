@@ -53,10 +53,35 @@ describe('privacy rule 1 lint', () => {
   });
 
   it('allows the package entry point outside packages/db', async () => {
-    expect(await privacyErrors(`import { appDb } from '@askmydoc/db';`, outsideDb)).toEqual([]);
+    expect(await privacyErrors(`import { withUser } from '@askmydoc/db';`, outsideDb)).toEqual([]);
     expect(await privacyErrors(`await import('@askmydoc/db');`, outsideDb)).toEqual([]);
-    const testHelpers = `import { truncateUserData } from '@askmydoc/db/testing';`;
-    expect(await privacyErrors(testHelpers, 'apps/api/src/app.test.ts')).toEqual([]);
+  });
+
+  const rawDbForms = [
+    `import { ownerDb } from '@askmydoc/db/testing';`,
+    `import { sql } from 'drizzle-orm';`,
+    `import { drizzle } from 'drizzle-orm/postgres-js';`,
+    `import postgres from 'postgres';`,
+    `const d = await import('drizzle-orm');`,
+    `const t = await import('@askmydoc/db/testing');`,
+    'const p = await import(`postgres`);',
+  ];
+
+  it.each(rawDbForms)('rejects %s in production code outside packages/db', async (code) => {
+    for (const path of [outsideDb, 'apps/api/src/documents/router.ts']) {
+      const errors = await privacyErrors(code, path);
+      expect(errors.length, path).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(rawDbForms)('allows %s in tests and inside packages/db', async (code) => {
+    expect(await privacyErrors(code, 'apps/api/src/app.test.ts')).toEqual([]);
+    expect(await privacyErrors(code, insideDb)).toEqual([]);
+  });
+
+  it('keeps the schema restriction in tests outside packages/db', async () => {
+    const code = `import { documents } from '@askmydoc/db/schema';`;
+    expect(await privacyErrors(code, 'apps/api/src/app.test.ts')).toHaveLength(1);
   });
 
   it('allows the schema inside packages/db', async () => {

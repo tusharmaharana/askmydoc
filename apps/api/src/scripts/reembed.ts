@@ -1,5 +1,5 @@
 import { createModels, FakeChunker, loadConfig } from '@askmydoc/core';
-import { closeConnections, ownerDb, reembed } from '@askmydoc/db';
+import { closeConnections, reembed } from '@askmydoc/db';
 
 // Switches the database to MODEL_PROVIDER's embedding model. Run with the API stopped.
 async function main(): Promise<void> {
@@ -7,7 +7,6 @@ async function main(): Promise<void> {
   const { embedder } = createModels(preset);
   try {
     const result = await reembed({
-      ownerDb: ownerDb(),
       embedder,
       // FakeChunker (one chunk per page) is the only Chunker until track B ships the
       // table-aware one; the upload pipeline must use the same chunker as this script.

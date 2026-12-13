@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { ModelsUnavailableError, type Job } from '@askmydoc/core';
-import { closeConnections, ownerDb } from '@askmydoc/db';
-import { truncateUserData } from '@askmydoc/db/testing';
+import { closeConnections } from '@askmydoc/db';
+import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

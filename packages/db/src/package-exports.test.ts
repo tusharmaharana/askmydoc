@@ -28,4 +28,21 @@ describe('@askmydoc/db entry point', () => {
     expect(Object.keys(entry)).toEqual(expect.arrayContaining(['withUser', 'ensureUser']));
     expect(Object.keys(entry)).not.toContain('truncateUserData');
   });
+
+  it('keeps the raw connections and the embedding_config writer off the entry point', async () => {
+    const entry: Record<string, unknown> = await import('./index');
+    for (const internal of ['ownerDb', 'appDb', 'setEmbeddingConfig']) {
+      expect(Object.keys(entry), internal).not.toContain(internal);
+    }
+    expect(Object.keys(entry)).toEqual(
+      expect.arrayContaining(['getEmbeddingConfig', 'findUnfinishedVersions', 'pingDatabase']),
+    );
+  });
+
+  it('gives tests the raw connections through ./testing', async () => {
+    const testing: Record<string, unknown> = await import('./test-support');
+    expect(Object.keys(testing)).toEqual(
+      expect.arrayContaining(['ownerDb', 'appDb', 'truncateUserData']),
+    );
+  });
 });

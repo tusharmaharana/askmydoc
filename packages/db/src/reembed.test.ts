@@ -108,7 +108,6 @@ describe('reembed', () => {
     const embedder = new FakeEmbedder(1536);
 
     const result = await reembed({
-      ownerDb: db(),
       embedder,
       chunker: new FakeChunker(),
       provider: 'openai',
@@ -145,7 +144,6 @@ describe('reembed', () => {
 
     await expect(
       reembed({
-        ownerDb: db(),
         embedder: new FailingEmbedder(1536),
         chunker: new FakeChunker(),
         provider: 'openai',
@@ -166,7 +164,6 @@ describe('reembed', () => {
 
     await expect(
       reembed({
-        ownerDb: db(),
         embedder: new FakeEmbedder(1536),
         chunker: new FakeChunker(),
         provider: 'openai',

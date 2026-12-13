@@ -6,6 +6,8 @@ const deepImportMessage =
   'Import the workspace package entry point (e.g. @askmydoc/db), not its files.';
 const schemaMessage =
   'Only packages/db may import the schema; use a repo from @askmydoc/db instead.';
+const rawDbMessage =
+  'Only packages/db and tests may open raw database connections; use a repo from @askmydoc/db instead.';
 
 // Glob groups for no-restricted-imports; the regexes below block the same specifiers
 // in dynamic import(), which no-restricted-imports does not see.
@@ -20,6 +22,11 @@ const schemaGroups = [
 // esquery regex literals end at the first "/", so "/" is written as \x2F.
 const deepImportRegex = String.raw`/^@askmydoc\x2F[^\x2F]+\x2Fsrc(\x2F|$)/`;
 const schemaRegex = String.raw`/^@askmydoc\x2Fdb\x2Fschema|(^|\x2F)packages\x2Fdb\x2F|(^|\x2F)db\x2Fsrc\x2Fschema/`;
+// The drivers and the owner/app connections (exported only from @askmydoc/db/testing) would
+// let code query user data without withUser, past both RLS and the repos.
+const rawDbPaths = ['drizzle-orm', 'postgres', '@askmydoc/db/testing'];
+const rawDbGroups = ['drizzle-orm/**', 'postgres/**', '@askmydoc/db/testing/**'];
+const rawDbRegex = String.raw`/^(drizzle-orm|postgres|@askmydoc\x2Fdb\x2Ftesting)(\x2F|$)/`;
 
 /**
  * @param {string} regex
@@ -33,21 +40,29 @@ function dynamicImportRules(regex, message) {
 }
 
 /**
- * @param {{ schema: boolean }} options
+ * @param {{ schema: boolean, rawDb: boolean }} options
  * @returns {import('eslint').Linter.RulesRecord}
  */
-function restrictions({ schema }) {
+function restrictions({ schema, rawDb }) {
   const patterns = [{ group: deepImportGroups, message: deepImportMessage }];
+  const paths = [];
   const syntax = dynamicImportRules(deepImportRegex, deepImportMessage);
   if (schema) {
     patterns.push({ group: schemaGroups, message: schemaMessage });
     syntax.push(...dynamicImportRules(schemaRegex, schemaMessage));
   }
+  if (rawDb) {
+    paths.push(...rawDbPaths.map((name) => ({ name, message: rawDbMessage })));
+    patterns.push({ group: rawDbGroups, message: rawDbMessage });
+    syntax.push(...dynamicImportRules(rawDbRegex, rawDbMessage));
+  }
   return {
-    'no-restricted-imports': ['error', { patterns }],
+    'no-restricted-imports': ['error', { paths, patterns }],
     'no-restricted-syntax': ['error', ...syntax],
   };
 }
+
+const testFiles = ['**/*.test.ts', '**/*.test.tsx'];
 
 export default tseslint.config(
   {
@@ -64,10 +79,11 @@ export default tseslint.config(
   prettier,
   {
     rules: {
-      ...restrictions({ schema: true }),
+      ...restrictions({ schema: true, rawDb: true }),
       // A leading underscore marks a parameter kept for a stable signature, e.g. empty routers.
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
-  { files: ['packages/db/**'], rules: restrictions({ schema: false }) },
+  { files: testFiles, rules: restrictions({ schema: true, rawDb: false }) },
+  { files: ['packages/db/**'], rules: restrictions({ schema: false, rawDb: false }) },
 );

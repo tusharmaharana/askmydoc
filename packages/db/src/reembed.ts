@@ -1,13 +1,11 @@
 import type { Chunker, Embedder, PresetName } from '@askmydoc/core';
 import { asc, count, eq, sql } from 'drizzle-orm';
-import type { Drizzle } from './connection';
+import { ownerDb } from './connection';
 import { setEmbeddingConfig } from './repos/system';
 import { chunks, documentVersions, versionPages } from './schema';
 
 /** What {@link reembed} needs; the embedder and chunker come from `packages/core`. */
 export interface ReembedDeps {
-  /** The owner connection: re-embedding rebuilds every user's chunks, so RLS must not apply. */
-  ownerDb: Drizzle;
   embedder: Embedder;
   chunker: Chunker;
   /** Preset name recorded in `embedding_config`, which the API's startup check compares. */
@@ -19,11 +17,11 @@ export interface ReembedDeps {
  * `embedder.dim` and re-chunks and re-embeds every `ready` version from its stored
  * pages (no re-parsing), then records the model in `embedding_config`. All in one
  * transaction, so a failure leaves the old column, index and embeddings intact.
+ * Runs on the owner connection: it rebuilds every user's chunks, so RLS must not apply.
  * Run with the API stopped; refuses while any version is `processing`.
  * @returns how many versions and chunks were re-embedded.
  */
 export async function reembed({
-  ownerDb: db,
   embedder,
   chunker,
   provider,
@@ -31,7 +29,7 @@ export async function reembed({
   const dim = embedder.dim;
   if (!Number.isInteger(dim) || dim <= 0) throw new Error(`invalid embedding size ${dim}`);
 
-  return db.transaction(async (tx) => {
+  return ownerDb().transaction(async (tx) => {
     // Blocks new uploads and status changes until commit, so the check below stays true.
     await tx.execute(sql`lock table document_versions in exclusive mode`);
     const [processing] = await tx
