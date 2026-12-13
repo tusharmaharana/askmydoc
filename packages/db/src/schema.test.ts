@@ -57,6 +57,13 @@ async function activate(documentId: string, versionId: string): Promise<void> {
   );
 }
 
+async function activeVersion(documentId: string): Promise<string | null> {
+  const [row] = await db().execute<{ active_version_id: string | null }>(
+    sql`select active_version_id from documents where id = ${documentId}`,
+  );
+  return row!.active_version_id;
+}
+
 async function addPageAndChunk(userId: string, versionId: string): Promise<void> {
   await db().execute(sql`
     insert into version_pages (version_id, user_id, page, markdown)
@@ -221,6 +228,43 @@ describe('schema constraints', () => {
     for (const error of await Promise.all([page, chunk, version, active])) {
       expect(error.code).toBe('23503');
     }
+  });
+
+  it("rejects an active version that belongs to another of the user's documents", async () => {
+    const userId = await createUser();
+    const documentA = await createDocument(userId);
+    const documentB = await createDocument(userId);
+    const versionA = await createVersion(userId, documentA);
+    const versionB = await createVersion(userId, documentB);
+
+    expect((await postgresError(activate(documentA, versionB))).code).toBe('23503');
+    await activate(documentA, versionA);
+    expect(await activeVersion(documentA)).toBe(versionA);
+  });
+
+  it("leaves a document alone when another of the user's documents is deleted", async () => {
+    const userId = await createUser();
+    const documentA = await createDocument(userId);
+    const documentB = await createDocument(userId);
+    const versionA = await createVersion(userId, documentA);
+    await activate(documentA, versionA);
+    await activate(documentB, await createVersion(userId, documentB));
+
+    await db().execute(sql`delete from documents where id = ${documentB}`);
+
+    expect(await activeVersion(documentA)).toBe(versionA);
+    expect(await count('document_versions', 'id', versionA)).toBe(1);
+  });
+
+  it('keys the active version on (active_version_id, id, user_id)', async () => {
+    const [row] = await db().execute<{ def: string }>(sql`
+      select pg_get_constraintdef(oid) as def from pg_constraint
+      where conname = 'documents_active_version_fk'`);
+    expect(row!.def).toBe(
+      'FOREIGN KEY (active_version_id, id, user_id) ' +
+        'REFERENCES document_versions(id, document_id, user_id) ' +
+        'ON DELETE SET NULL (active_version_id)',
+    );
   });
 
   it('sets only active_version_id to null when the active version row is deleted', async () => {

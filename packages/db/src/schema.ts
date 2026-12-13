@@ -54,7 +54,7 @@ export const sessions = pgTable(
 );
 
 // documents.active_version_id's foreign key uses `on delete set null (active_version_id)`,
-// which Drizzle can't express, so it is declared in a hand-written migration (0002).
+// which Drizzle can't express, so it is declared in hand-written migrations (0002, 0004).
 export const documents = pgTable(
   'documents',
   {
@@ -98,6 +98,8 @@ export const documentVersions = pgTable(
   },
   (t) => [
     unique('document_versions_id_user_id_key').on(t.id, t.userId),
+    // Target of documents_active_version_fk, so a document's active version is its own.
+    unique('document_versions_id_document_id_user_id_key').on(t.id, t.documentId, t.userId),
     unique('document_versions_document_id_version_no_key').on(t.documentId, t.versionNo),
     // Composite with user_id so a version can never belong to another user's document.
     foreignKey({
