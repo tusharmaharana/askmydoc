@@ -80,6 +80,12 @@ describe('SimpleChunker', () => {
     expect(drafts.every((d) => d.text.length <= CHUNK_CHARS)).toBe(true);
   });
 
+  it('adds no duplicate tail chunk when a page ends in whitespace', () => {
+    const text = words(1000).slice(0, 2999).trimEnd();
+    const drafts = chunker.chunk([{ page: 1, markdown: `${text}\n\n${' '.repeat(400)}` }]);
+    expect(drafts.map((d) => d.text)).toEqual([text]);
+  });
+
   it('numbers chunks from 0 across pages and keeps each chunk on its page', () => {
     const drafts = chunker.chunk([
       { page: 1, markdown: words(1000) },

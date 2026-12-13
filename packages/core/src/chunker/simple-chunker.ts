@@ -35,7 +35,10 @@ function nextStart(text: string, end: number): number {
   return space === -1 ? from : from + space + 1;
 }
 
-function splitPage(text: string): string[] {
+function splitPage(page: string): string[] {
+  // Trailing whitespace would count toward the length check below and force a split whose
+  // tail, once trimmed, is wholly inside the previous chunk's overlap.
+  const text = page.trimEnd();
   const pieces: string[] = [];
   let start = 0;
   while (text.length - start > CHUNK_CHARS) {
