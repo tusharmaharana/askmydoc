@@ -101,8 +101,8 @@ Rules:
 Drizzle ORM. All user-data tables carry `user_id` (denormalised onto chunks so vector search filters directly).
 
 - `users`: `id uuid pk`, `github_id bigint unique`, `login`, `name`, `avatar_url`, `created_at`
-- `sessions`: `id text pk` (random, hashed), `user_id fk`, `expires_at`
-- `documents`: `id`, `user_id`, `title`, `state ('active'|'disabled')`, `active_version_id fk null`, `created_at`, `updated_at`
+- `sessions`: `id text pk` (SHA-256 hex of a random token; the cookie holds the raw token, so a database leak can't open sessions — the one id that is not a uuid), `user_id fk`, `expires_at`
+- `documents`: `id`, `user_id`, `title`, `state ('active'|'disabled')`, `active_version_id fk null on delete set null`, `created_at`, `updated_at`
 - `document_versions`: `id`, `document_id fk cascade`, `user_id`, `version_no` (unique per document), `filename`, `mime`, `size_bytes`, `storage_path`, `status ('pending'|'processing'|'ready'|'failed')`, `error`, `warnings text[]` (e.g. `tables_degraded`), `created_at`
 - `version_pages`: `version_id fk cascade`, `user_id`, `page int`, `markdown text` — stored extracted text; enables re-embedding without re-parsing
 - `chunks`: `id`, `version_id fk cascade`, `user_id`, `page int`, `is_table bool`, `ordinal int`, `text`, `tsv tsvector` (generated, for keyword search), `embedding vector(N)`
@@ -110,25 +110,32 @@ Drizzle ORM. All user-data tables carry `user_id` (denormalised onto chunks so v
 
 Indexes: HNSW on `chunks.embedding` (cosine); GIN on `chunks.tsv`; btree on `(user_id)` for all tables.
 
-Active version is `documents.active_version_id` (single source of truth, so "exactly one active" is structural). Guard: deleting a version where `documents.active_version_id = version.id` is rejected in the repo layer and by a DB trigger.
+Active version is `documents.active_version_id` (single source of truth, so "exactly one active" is structural). Guard: deleting a version where `documents.active_version_id = version.id` is rejected in the repo layer and by a DB trigger. The trigger allows the delete when the parent document is itself being deleted (cascade), so document delete still removes everything.
 
-**Vector size**: `N` comes from the preset (qwen-local 1024, openai 1536), never from a user setting. The migration reads the preset's dim when creating the column. On startup, `embedding_config` must match the configured preset, else the API refuses to start with a clear message. `npm run reembed` rebuilds the column at the new size and re-embeds all versions from `version_pages`.
+Child foreign keys use `on delete cascade`, except `documents.active_version_id`, which is `on delete set null` (a cascade there would delete the document with its version).
+
+**Cross-user links**: RLS does not apply to foreign key checks, so foreign keys between user-data tables are composite and include `user_id`: `(document_id, user_id)` → `documents(id, user_id)`, `(version_id, user_id)` → `document_versions(id, user_id)`, and `(active_version_id, user_id)` → `document_versions(id, user_id)`. A row can never point at another user's row.
+
+**Grants**: migrations grant `select, insert, update, delete` on the user-data tables to `app_user`, and nothing on `users`, `sessions` or `embedding_config`.
+
+**Vector size**: `N` comes from the preset (qwen-local 1024, openai 1536), never from a user setting. The `chunks.embedding` column and its HNSW index are created by a hand-written migration in which `migrate.ts` substitutes the preset's dim; `schema.ts` declares the column as a custom vector type without a size, and generated migrations must never touch it. Only `migrate` writes `embedding_config`: it inserts the row on a fresh database and never changes an existing row. On startup, the API only checks that `embedding_config` matches the configured preset, else it refuses to start with a message naming `npm run reembed`. `npm run reembed` rebuilds the column at the new size and re-embeds all versions from `version_pages`.
 
 ### Privacy (two layers)
 
 1. **Repos**: every user-data function in `packages/db/repos` takes `userId` as first argument and scopes every query by it. No other package imports Drizzle tables directly (enforced by lint rule / package exports).
-2. **Row-level security**: RLS enabled on all user-data tables with policy `user_id = current_setting('app.user_id')::uuid`. The app connects as a non-owner role `app_user` (so RLS applies). Each request runs in a transaction via `withUser(userId, fn)` which does `set local app.user_id = …`. Migrations run as owner role.
+2. **Row-level security**: RLS enabled on all user-data tables with policy `user_id = nullif(current_setting('app.user_id', true), '')::uuid` for both `USING` and `WITH CHECK`. (`nullif` matters: after a `set local` transaction, a pooled connection reads the setting as `''`, and `''::uuid` would throw instead of returning no rows.) The app connects as a non-owner role `app_user` (so RLS applies). Each request runs in a transaction via `withUser(userId, fn)`, which calls `select set_config('app.user_id', $1, true)` (parameterised, transaction-local). Migrations run as owner role.
 
 - **Auth tables** (`users`, `sessions`) have no RLS: they are read before a user is known. They are accessible only through `repos/auth.ts`, using the owner connection; no other repo may touch them.
 - **Background jobs** run `withUser(version.user_id, …)` — the job payload carries `userId`, so RLS applies to jobs too.
 - `embedding_config` is global (no RLS), read at startup only.
+- **Cross-user maintenance reads** run on the owner connection through spec-0-owned functions in `packages/db/src/repos/system.ts`: `findUnfinishedVersions()` (boot-time job resume, which must see every user's pending/processing versions), `getEmbeddingConfig()` and `setEmbeddingConfig()`. Nothing else uses the owner connection for user data.
 
 Also: never expose sequential IDs (uuids everywhere); return 404 (not 403) for other users' resources.
 
 ### Current user
 
 Express middleware contract: sets `req.userId: string` or responds 401. Spec 0 ships:
-- `requireUser` interface + **fake** implementation reading `x-test-user-id` header, enabled only when `NODE_ENV=test` (or `AUTH_MODE=fake` in dev) — used by specs C, D, E.
+- `requireUser` interface + **fake** implementation reading `x-test-user-id` header, enabled only when `NODE_ENV=test` (or `AUTH_MODE=fake` in dev) — used by specs C, D, E. `AUTH_MODE=fake` with `NODE_ENV=production` refuses to start. A header value that is not a uuid → 401.
 - Spec A replaces it with GitHub OAuth (hand-written flow in Express, httpOnly session cookie, `sessions` table). Next.js rewrites `/api/*` → Express, so cookies are same-origin. GitHub callback: `http://localhost:3000/api/auth/github/callback`.
 
 ### Model client + presets
@@ -136,6 +143,7 @@ Express middleware contract: sets `req.userId: string` or responds 401. Spec 0 s
 One OpenAI-compatible client (`openai` npm SDK with `baseURL`). Interfaces:
 
 ```ts
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 interface ChatModel { complete(messages: ChatMessage[], opts?: { temperature?: number; json?: boolean }): Promise<string> }
 interface Embedder  { embed(texts: string[]): Promise<number[][]>; readonly dim: number; readonly model: string }
 ```
@@ -149,7 +157,7 @@ Presets (`MODEL_PROVIDER`):
 
 Startup check: `MODEL_PROVIDER` must be one of the presets and its required env vars present, and `embedding_config` must match the preset; either failure refuses to start. Model **reachability** is not a startup condition: the API starts, `/health` reports `models: down`, and uploads/questions return a clear 503. Tests always use fakes and never need a live model. Chat and embeddings always come from the same preset (no mixing). Adding a provider later = add a preset (or remove the check).
 
-Embedding batching with retry/backoff lives in the client. Fakes: `FakeEmbedder` (deterministic hash → vector of preset dim), `FakeChatModel` (scripted responses).
+Embedding batching with retry/backoff lives in the client. For every preset, an embedding whose length differs from the preset's dim is an error. Fakes: `FakeEmbedder` (deterministic hash → vector of preset dim), `FakeChatModel` (scripted responses).
 
 The `openai` preset is covered by a unit test against a fake HTTP server (no key available).
 
@@ -169,7 +177,7 @@ interface DocumentParser { parse(file: Buffer, mime: string, filename: string): 
 type ParsedPage = { page: number; markdown: string }
 ```
 
-Supported: PDF, DOCX → LlamaParse (spec B); TXT, MD → read as-is (page 1, or split by size). Unsupported mime → typed error. Fallback if LlamaParse fails: plain PDF text extraction, version flagged "tables may be degraded" (spec B). Spec 0 ships `FakeParser` returning fixture pages.
+Supported: PDF, DOCX → LlamaParse (spec B); TXT, MD → read as-is (page 1, or split by size). Unsupported mime → typed error. Browsers often send Markdown as an empty type or `text/x-markdown`, so when the mime is empty or unknown, the type is decided by file extension. Fallback if LlamaParse fails: plain PDF text extraction, version flagged "tables may be degraded" (spec B). Spec 0 ships `FakeParser` returning fixture pages.
 
 ### File store
 
@@ -181,7 +189,7 @@ Local disk impl under `./data/uploads/<userId>/<versionId>` (gitignored). Upload
 
 ### Background jobs
 
-In-process queue (`JobQueue` interface: `enqueue(job)`, handler registry). Job kinds defined in spec 0: `process_version` (parse → store pages → chunk → embed → mark ready + activate), `reembed`. On API boot, re-enqueue versions in `pending`/`processing`. Handlers are implemented by specs B/C (pipeline) and wired in F; spec 0 ships queue + an inline test mode.
+In-process queue (`JobQueue` interface: `enqueue(job)`, handler registry). Job kinds defined in spec 0: `process_version` (parse → store pages → chunk → embed → mark ready + activate). Re-embedding is not a job: `npm run reembed` is a script run with the API stopped. On API boot, re-enqueue versions in `pending`/`processing`, found with `findUnfinishedVersions()` on the owner connection. Handlers are implemented by specs B/C (pipeline) and wired in F; spec 0 ships queue + an inline test mode.
 
 ### API contract (`packages/shared`)
 
@@ -207,7 +215,7 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 
 - `docker-compose.yml`: Postgres (pgvector) with owner + `app_user` roles; separate `askmydoc_test` DB.
 - Scripts: `npm run dev` (compose up + migrate + api + web), `npm test`, `npm run migrate`, `npm run reembed`, `npm run lint`, `npm run typecheck`.
-- Vitest; DB tests run against `askmydoc_test`, truncated per test file.
+- Vitest; DB tests run against `askmydoc_test`: a global setup migrates it once (with `MODEL_PROVIDER=qwen-local` and fakes), each DB test file truncates the user-data tables, and DB test files run one at a time (no file parallelism) because they share one database. `npm test` therefore needs the compose database running.
 - `.env.example` (committed), `.env.local` (gitignored).
 - Fixtures: table-heavy PDF, PDF with hidden injection text, small DOCX, TXT, MD.
 - `CLAUDE.md`: always scope by user via repos; never commit secrets; tests before claiming done; small commits; stay inside your spec's folders; log AI mistakes in `docs/ai-notes.md`.
@@ -221,7 +229,7 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 | C | `apps/api/src/documents/**`, `packages/core/src/pipeline/**`, `packages/db/src/repos/documents.ts`, `repos/versions.ts`, `repos/chunks-write.ts` |
 | D | `apps/api/src/ask/**`, `packages/core/src/retrieval/**`, `packages/db/src/repos/search.ts` |
 
-Spec 0 provides the schema, migrations, `withUser`, the connection setup, and empty repo files with their signatures; each spec implements its own repo files.
+Spec 0 provides the schema, migrations, `withUser`, the connection setup, `repos/system.ts` and the reembed module `packages/db/src/reembed.ts` (embedder and chunker passed in, so `packages/core` never depends on `packages/db`), and empty repo files with their signatures; each spec implements its own repo files.
 | E | `apps/web/**` |
 | F | wiring files, README |
 
