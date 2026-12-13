@@ -1,0 +1,242 @@
+# Spec 0 — Foundation (AskMyDoc)
+
+Date: 2026-12-11 · Status: approved
+
+## Intent
+
+AskMyDoc lets people upload their own documents and ask questions in plain language, getting answers grounded in those documents with citations. It is built to be used for real: first locally, later self-hosted on a home machine for a household of users. The work is split into specs that run in **parallel Claude sessions**. This spec builds the shared ground — repo layout, schema, contracts, interfaces, fakes, tooling — so every later spec can be built and tested **without waiting on any other**.
+
+Success for spec 0: the walking skeleton and then each parallel track can start from `main`, own its folders, build against fakes, and merge without touching another session's code.
+
+## Spec map (for context)
+
+Hybrid: foundation, then a thin end-to-end slice built serially, then parallel tracks that each deepen a working app.
+
+| Step | Scope | Runs |
+|---|---|---|
+| 0 Foundation (this) | everything shared | serial |
+| 1 Walking skeleton | GitHub sign-in, upload TXT, simple chunk, real Qwen embed, search, answer with one citation, minimal UI | serial, after 0 |
+| A Auth & isolation | session hardening, RLS + cross-user tests | parallel, after 1 |
+| B Extraction & chunking | LlamaParse `DocumentParser`, table-aware chunker | parallel, after 1 |
+| C Document lifecycle | versions, active/disabled, delete, queue jobs | parallel, after 1 |
+| D Retrieval & answers | hybrid search, grounded prompt, citations, refusal, injection defence | parallel, after 1 |
+| E Frontend | full UI | parallel, after 1 |
+| F Finish | README, one-command run, AI notes | serial, last |
+
+Tasks, deferred work and bugs live in GitHub issues, not in specs.
+
+## Goals
+
+- Monorepo that builds, lints, tests with one command each.
+- Final DB schema + migrations for all specs.
+- Complete API contract (types + Zod) for every endpoint.
+- Interfaces + fakes for: auth (current user), models (chat/embed), document parser, file store, job queue.
+- User-scoped data-access layer + Postgres row-level security.
+- Model provider presets with a startup check.
+- Shared `CLAUDE.md`, `docs/ai-notes.md`, `.env.example`, fixture documents.
+
+## Non-goals (spec 0)
+
+Real GitHub OAuth flow (A), real LlamaParse/chunker (B), route handlers beyond `/health` (C/D/A), retrieval/prompting (D), UI pages (E), README (F).
+
+## Anti-goals
+
+- Any code path that queries user data without a `userId`.
+- Mixing embeddings from different models in one database.
+- Secrets in the repo.
+
+## Constraints
+
+- TypeScript everywhere; Next.js + Tailwind frontend; Express backend; RAG built from scratch (no chat-with-docs product/template).
+- **Local only**, not deployed. Run = `docker compose` (Postgres) + Node apps.
+- Models via OpenAI-compatible HTTP API. Dev uses Qwen on it's own Ollama box over LAN. No OpenAI key available.
+- Node 20, npm workspaces.
+
+## Decisions
+
+### Repo layout
+
+```
+apps/web        Next.js + Tailwind (spec E)
+apps/api        Express (specs A, C, D)
+packages/shared API contract: types + Zod schemas
+packages/db     Drizzle schema, migrations, user-scoped repos
+packages/core   interfaces, model client + presets, fakes, queue, file store
+fixtures/       sample docs (table-heavy PDF, injection PDF, DOCX, TXT)
+docs/specs/     specs; docs/ai-notes.md
+```
+
+Each later spec writes only inside its own folders (see "Ownership"); shared packages change only via a follow-up to spec 0.
+
+### Domain model (user-facing words)
+
+- **Document**: one logical file the user owns, holding its **versions**. Has state **active** or **disabled**. Disabled documents are never searched.
+- **Version**: one upload of that document. Exactly one version per document is **active**; others are **inactive**. Files may differ in type across versions (PDF v1, DOCX v2).
+
+Rules:
+1. New upload → choose existing document (= new version) or create new document (name defaults to filename, renamable).
+2. A new version becomes active only when processing reaches `ready`; until then the previous active version keeps answering. If it fails, previous stays active; new one shows `failed`.
+3. "Mark active" on any `ready` inactive version → it becomes active, previous becomes inactive (rollback allowed).
+4. **The active version cannot be deleted.** Inactive versions can.
+5. Deleting a **document** (active or disabled) deletes all versions and everything derived: file on disk, extracted pages, chunks, embeddings. There is no cache in v1; any cache added later must be keyed by `user_id`/`version_id` and purged by the same delete.
+6. Edge case: first upload of a new document fails → document has no active version, shows "processing failed"; user can upload a new version or delete the document.
+7. Search covers: active version of every active document of the user.
+8. Chunks of inactive versions are kept, so re-activation is instant.
+
+### Database (Postgres 16 + pgvector, `pgvector/pgvector:pg16`)
+
+Drizzle ORM. All user-data tables carry `user_id` (denormalised onto chunks so vector search filters directly).
+
+- `users`: `id uuid pk`, `github_id bigint unique`, `login`, `name`, `avatar_url`, `created_at`
+- `sessions`: `id text pk` (random, hashed), `user_id fk`, `expires_at`
+- `documents`: `id`, `user_id`, `title`, `state ('active'|'disabled')`, `active_version_id fk null`, `created_at`, `updated_at`
+- `document_versions`: `id`, `document_id fk cascade`, `user_id`, `version_no` (unique per document), `filename`, `mime`, `size_bytes`, `storage_path`, `status ('pending'|'processing'|'ready'|'failed')`, `error`, `warnings text[]` (e.g. `tables_degraded`), `created_at`
+- `version_pages`: `version_id fk cascade`, `user_id`, `page int`, `markdown text` — stored extracted text; enables re-embedding without re-parsing
+- `chunks`: `id`, `version_id fk cascade`, `user_id`, `page int`, `is_table bool`, `ordinal int`, `text`, `tsv tsvector` (generated, for keyword search), `embedding vector(N)`
+- `embedding_config`: single row: `provider`, `model`, `dim`
+
+Indexes: HNSW on `chunks.embedding` (cosine); GIN on `chunks.tsv`; btree on `(user_id)` for all tables.
+
+Active version is `documents.active_version_id` (single source of truth, so "exactly one active" is structural). Guard: deleting a version where `documents.active_version_id = version.id` is rejected in the repo layer and by a DB trigger.
+
+**Vector size**: `N` comes from the preset (qwen-local 1024, openai 1536), never from a user setting. The migration reads the preset's dim when creating the column. On startup, `embedding_config` must match the configured preset, else the API refuses to start with a clear message. `npm run reembed` rebuilds the column at the new size and re-embeds all versions from `version_pages`.
+
+### Privacy (two layers)
+
+1. **Repos**: every user-data function in `packages/db/repos` takes `userId` as first argument and scopes every query by it. No other package imports Drizzle tables directly (enforced by lint rule / package exports).
+2. **Row-level security**: RLS enabled on all user-data tables with policy `user_id = current_setting('app.user_id')::uuid`. The app connects as a non-owner role `app_user` (so RLS applies). Each request runs in a transaction via `withUser(userId, fn)` which does `set local app.user_id = …`. Migrations run as owner role.
+
+- **Auth tables** (`users`, `sessions`) have no RLS: they are read before a user is known. They are accessible only through `repos/auth.ts`, using the owner connection; no other repo may touch them.
+- **Background jobs** run `withUser(version.user_id, …)` — the job payload carries `userId`, so RLS applies to jobs too.
+- `embedding_config` is global (no RLS), read at startup only.
+
+Also: never expose sequential IDs (uuids everywhere); return 404 (not 403) for other users' resources.
+
+### Current user
+
+Express middleware contract: sets `req.userId: string` or responds 401. Spec 0 ships:
+- `requireUser` interface + **fake** implementation reading `x-test-user-id` header, enabled only when `NODE_ENV=test` (or `AUTH_MODE=fake` in dev) — used by specs C, D, E.
+- Spec A replaces it with GitHub OAuth (hand-written flow in Express, httpOnly session cookie, `sessions` table). Next.js rewrites `/api/*` → Express, so cookies are same-origin. GitHub callback: `http://localhost:3000/api/auth/github/callback`.
+
+### Model client + presets
+
+One OpenAI-compatible client (`openai` npm SDK with `baseURL`). Interfaces:
+
+```ts
+interface ChatModel { complete(messages: ChatMessage[], opts?: { temperature?: number; json?: boolean }): Promise<string> }
+interface Embedder  { embed(texts: string[]): Promise<number[][]>; readonly dim: number; readonly model: string }
+```
+
+Presets (`MODEL_PROVIDER`):
+
+| Preset | Chat | Embeddings | Dim | Env |
+|---|---|---|---|---|
+| `qwen-local` | `qwen3.5:9b` | `qwen3-embedding:0.6b` | 1024 | `OLLAMA_BASE_URL` (e.g. `http://<desktop-ip>:11434/v1`) |
+| `openai` | `gpt-4o-mini` (overridable) | `text-embedding-3-small` | 1536 | `OPENAI_API_KEY` |
+
+Startup check: `MODEL_PROVIDER` must be one of the presets and its required env vars present, and `embedding_config` must match the preset; either failure refuses to start. Model **reachability** is not a startup condition: the API starts, `/health` reports `models: down`, and uploads/questions return a clear 503. Tests always use fakes and never need a live model. Chat and embeddings always come from the same preset (no mixing). Adding a provider later = add a preset (or remove the check).
+
+Embedding batching with retry/backoff lives in the client. Fakes: `FakeEmbedder` (deterministic hash → vector of preset dim), `FakeChatModel` (scripted responses).
+
+The `openai` preset is covered by a unit test against a fake HTTP server (no key available).
+
+### Chunker
+
+```ts
+interface Chunker { chunk(pages: ParsedPage[]): ChunkDraft[] }
+type ChunkDraft = { page: number; isTable: boolean; ordinal: number; text: string }
+```
+
+Contract: a markdown table is never split across chunks (an oversized table becomes one chunk with its header row repeated if it must be split by rows — spec B decides). Spec 0 ships `FakeChunker` (one chunk per page).
+
+### Document parser
+
+```ts
+interface DocumentParser { parse(file: Buffer, mime: string, filename: string): Promise<ParsedPage[]> }
+type ParsedPage = { page: number; markdown: string }
+```
+
+Supported: PDF, DOCX → LlamaParse (spec B); TXT, MD → read as-is (page 1, or split by size). Unsupported mime → typed error. Fallback if LlamaParse fails: plain PDF text extraction, version flagged "tables may be degraded" (spec B). Spec 0 ships `FakeParser` returning fixture pages.
+
+### File store
+
+```ts
+interface FileStore { put(userId, versionId, buf): Promise<string>; get(path): Promise<Buffer>; delete(path): Promise<void> }
+```
+
+Local disk impl under `./data/uploads/<userId>/<versionId>` (gitignored). Upload limit 20 MB.
+
+### Background jobs
+
+In-process queue (`JobQueue` interface: `enqueue(job)`, handler registry). Job kinds defined in spec 0: `process_version` (parse → store pages → chunk → embed → mark ready + activate), `reembed`. On API boot, re-enqueue versions in `pending`/`processing`. Handlers are implemented by specs B/C (pipeline) and wired in F; spec 0 ships queue + an inline test mode.
+
+### API contract (`packages/shared`)
+
+All under `/api`, JSON unless noted, all require user except auth + health.
+
+| Method & path | Purpose | Owner |
+|---|---|---|
+| `GET /health` | liveness + DB + model reachability | 0 |
+| `GET /auth/github` / `GET /auth/github/callback` / `POST /auth/logout` / `GET /auth/me` | auth | A |
+| `GET /documents` | list docs with state, active version summary, status | C |
+| `POST /documents` (multipart: file, title?) | create document + v1 | C |
+| `GET /documents/:id` | document + all versions (active first) | C |
+| `PATCH /documents/:id` | rename, set state active/disabled | C |
+| `DELETE /documents/:id` | hard delete everything | C |
+| `POST /documents/:id/versions` (multipart) | upload new version | C |
+| `POST /documents/:id/versions/:vid/activate` | mark active (must be `ready`) | C |
+| `DELETE /documents/:id/versions/:vid` | delete inactive version (409 if active) | C |
+| `POST /ask` `{ question }` | answer `{ answer, citations[], refused, reason? }` | D |
+
+`Citation = { documentId, documentTitle, versionId, versionNo, page, quote }`. Error shape `{ error: { code, message } }`. Exact Zod schemas written in spec 0.
+
+### Tooling
+
+- `docker-compose.yml`: Postgres (pgvector) with owner + `app_user` roles; separate `askmydoc_test` DB.
+- Scripts: `npm run dev` (compose up + migrate + api + web), `npm test`, `npm run migrate`, `npm run reembed`, `npm run lint`, `npm run typecheck`.
+- Vitest; DB tests run against `askmydoc_test`, truncated per test file.
+- `.env.example` (committed), `.env.local` (gitignored).
+- Fixtures: table-heavy PDF, PDF with hidden injection text, small DOCX, TXT, MD.
+- `CLAUDE.md`: always scope by user via repos; never commit secrets; tests before claiming done; small commits; stay inside your spec's folders; log AI mistakes in `docs/ai-notes.md`.
+
+### Ownership (for parallel sessions)
+
+| Spec | May write |
+|---|---|
+| A | `apps/api/src/auth/**`, `packages/db/src/repos/auth.ts`, isolation tests |
+| B | `packages/core/src/parser/**`, `packages/core/src/chunker/**` |
+| C | `apps/api/src/documents/**`, `packages/core/src/pipeline/**`, `packages/db/src/repos/documents.ts`, `repos/versions.ts`, `repos/chunks-write.ts` |
+| D | `apps/api/src/ask/**`, `packages/core/src/retrieval/**`, `packages/db/src/repos/search.ts` |
+
+Spec 0 provides the schema, migrations, `withUser`, the connection setup, and empty repo files with their signatures; each spec implements its own repo files.
+| E | `apps/web/**` |
+| F | wiring files, README |
+
+Each spec on its own branch/worktree; the user merges. Spec 1 may touch any path (it wires the first end-to-end path); the table applies to tracks A–E. Changes to shared packages are requested, not made.
+
+## Approaches considered
+
+- **Hosting**: Supabase + Vercel + Render (chosen first, then dropped: added accounts, keys and setup; local is enough for now). Local Postgres + Express-owned GitHub OAuth chosen.
+- **Auth**: NextAuth in Next.js (Express would have to trust Next's session) vs. hand-written OAuth in Express behind a Next rewrite (chosen: one source of truth, same-origin cookie).
+- **Tables**: parser + OpenAI vision fallback vs. LlamaParse (chosen: handles tables/DOCX directly, provider-independent). Cost: all pages sent to LlamaIndex cloud — README risk.
+- **Embedding size**: fixed 1024 for all, `EMBED_DIM` setting, two columns, or size-from-preset with rebuild (chosen: native model dims, one column, explicit `reembed`).
+- **ORM**: Prisma vs. Drizzle (chosen: native pgvector column + `cosineDistance`, generated `tsvector`, simple per-transaction `set local` for RLS, SQL-first migrations for preset-sized vector column, no engine/codegen). Cost: less mature migrations, no Studio.
+- **Parallel split**: vertical slices (kickoff default) vs. layered specs on a shared foundation (chosen for parallel sessions; cost: no end-to-end until F).
+
+## Left to the builder
+
+Exact Drizzle/migration mechanics for the preset-sized column; lint rule mechanism for repo-only DB access; queue implementation detail; fixture document contents; `/health` details.
+
+## Defaults for later steps (changeable)
+
+Refuse below a similarity threshold or when no citable chunk; citations = document + page + quote; hybrid vector + keyword search; ~800-token chunks, tables never split; document text wrapped in tagged blocks treated as data; no streaming; English only.
+
+## Deferred work
+
+Tracked as GitHub issues in the `Later` milestone (label `deferred`): Google sign-in, magic-link sign-in, account deletion, chat history, home self-hosting, backups vs. hard delete, Gemini preset, user-supplied keys, streaming.
+
+## Setup the user does before running
+
+1. Ollama on desktop with `OLLAMA_HOST=0.0.0.0`, models `qwen3.5:9b` and `qwen3-embedding:0.6b` pulled.
+2. GitHub OAuth app callback → `http://localhost:3000/api/auth/github/callback`; client id/secret in `.env.local`.
+3. LlamaParse key (cloud.llamaindex.ai) in `.env.local` (needed only for spec B and real runs).
