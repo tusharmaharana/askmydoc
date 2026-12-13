@@ -15,6 +15,7 @@ Success: every row of the C endpoints in spec 0's API table works with the fake 
 - `GET /documents/:id`, `PATCH /documents/:id`, `DELETE /documents/:id`, `POST /documents/:id/versions`, `POST /documents/:id/versions/:vid/activate`, `DELETE /documents/:id/versions/:vid`, as in spec 0's API table.
 - The remaining repo stubs implemented, with outcomes the routes can map to distinct HTTP answers (#31).
 - Delete removes rows (cascade), files (after commit) and BullMQ jobs; refused with 409 while processing.
+- Routes split one file per route under `documents/`.
 - Pipeline and status writes that stay correct when several versions of one document exist and when a job is redelivered or outlives its timeout (#65 part 1, #67, #69).
 - Tests for every rule below, with fakes (rule 7). Delete tests per rule 5.
 
@@ -53,6 +54,8 @@ C does not edit these. Each is an issue (`track-c`, `chore`) that C's dependent 
 - **S1 — `JobQueue.removeJobs(versionId): Promise<void>`** in `packages/core` (`interfaces`/`queue/job-queue.ts`). `BullJobQueue` implements it by removing the job (existing `removeVersionJobs`) **and then deleting every event-stream entry that carries the version id** (`XRANGE` over the capped stream, `XDEL` the matches; removing a job itself writes a `removed` event with the id, so this step runs last). User's decision: the id is gone from Redis when the delete returns, not eventually. The in-process queue drops any waiting job for that version. Lets the delete route clear Redis through `AppDeps.queue` without touching `app.ts`.
 - **S2 — `ErrorCode` gains `processing`** in `packages/shared/src/errors.ts`, so "still processing, try later" (409 `processing`) is distinct from "can't do that to the active version" (409 `conflict`). Spec 1 already named the code.
 - **S3 — #71: BullMQ event streams don't keep version ids.** `BullJobQueue` creates its `Queue` with `streams: { events: { maxLen: <small, e.g. 100> } }` (builder's number), so S1's scan stays cheap and ids from jobs that were never deleted (completed ones) don't linger either. Test (Redis-gated, with S1): right after `removeJobs`, no Redis key or stream entry contains the version id. Lives in `packages/core/src/queue/`, not C's.
+
+- **Test-only lane exception (user delegated test decisions; tracks A–E run sequentially, so no other session edits these files meanwhile):** the C issue that breaks them may edit, in the same commit, (a) test helpers that move a version `pending → ready` directly (`packages/db/src/repos/search.test.ts`, `apps/api/src/ask/router.test.ts`, `packages/db/src/repos/documents.test.ts`), changing them to `pending → processing → ready`, and (b) `packages/db/src/repos/stubs.test.ts`, removing the names it implements. No production file outside C's lane.
 
 ### Repo functions (C's files)
 
@@ -101,7 +104,7 @@ All behind `requireUser`; every id param is validated as a uuid (non-uuid → 40
 2. Delete files. A failure is logged with the version id only (never the path's user id beyond what's needed, never content) and does not fail the request: the rows are gone, so the user's data is no longer reachable, and the leftover file is what the deferred sweep will remove.
 3. `queue.removeJobs(versionId)` for each version. Only failed jobs can exist here (no pending/processing versions, `removeOnComplete`), so nothing is locked. A Redis failure is logged and doesn't fail the request; the failed job expires within 24 h by `removeOnFail` / `cleanFailedJobs`.
 
-Spec 0 rule 2 for the route's DB-error log (#72 "also"): log a generic message plus error class/code, never the query.
+DB-error log (#72 "also"): the documents routes catch their own unexpected errors (a wrapper inside `documents/**`), log a generic message with the error class and code only, never the query, and answer 500 `internal`; `middleware/error-handler.ts` (not C's) is untouched.
 
 ### Malformed multipart (#72)
 
