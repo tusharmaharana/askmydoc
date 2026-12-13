@@ -5,6 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
+    "@askmydoc/shared": "*",
     "openai": "^7.65.0"
   }
 }

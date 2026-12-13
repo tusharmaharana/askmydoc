@@ -24,6 +24,12 @@ export { FakeEmbedder } from './fakes/embedder';
 export { FakeParser } from './fakes/parser';
 export { LocalFileStore } from './files/local-file-store';
 export {
+  EmptyDocumentError,
+  ParserError,
+  TextParser,
+  UnsupportedTypeError,
+} from './parser/text-parser';
+export {
   createModels,
   ModelError,
   ModelsUnavailableError,
