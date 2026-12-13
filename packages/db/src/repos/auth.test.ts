@@ -8,6 +8,7 @@ import {
   deleteSession,
   ensureUser,
   getSessionUser,
+  getUser,
   upsertGithubUser,
 } from './auth';
 
@@ -83,6 +84,29 @@ describe('upsertGithubUser', () => {
       sql`select login from users where github_id = ${githubId}`,
     );
     expect(rows).toEqual([{ login: 'new-login' }]);
+  });
+});
+
+describe('getUser', () => {
+  it('returns a GitHub user by id', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    expect(await getUser(user.id)).toEqual(user);
+  });
+
+  it('returns a fake-auth user with null GitHub fields', async () => {
+    const id = randomUUID();
+    await ensureUser(id);
+    expect(await getUser(id)).toEqual({
+      id,
+      githubId: null,
+      login: `fake-${id}`,
+      name: null,
+      avatarUrl: null,
+    });
+  });
+
+  it('returns null for an unknown id', async () => {
+    expect(await getUser(randomUUID())).toBeNull();
   });
 });
 

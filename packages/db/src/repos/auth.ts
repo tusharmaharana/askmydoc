@@ -48,6 +48,12 @@ export async function upsertGithubUser(
   return user!;
 }
 
+/** The user with id `userId` (GitHub or fake-auth), or null. */
+export async function getUser(userId: string): Promise<User | null> {
+  const [user] = await ownerDb().select(userColumns).from(users).where(eq(users.id, userId));
+  return user ?? null;
+}
+
 /**
  * Stores a session. `sessionId` is the SHA-256 hex of the cookie's random token, never
  * the token itself, so a database leak can't open sessions.
