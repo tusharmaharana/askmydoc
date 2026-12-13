@@ -15,3 +15,15 @@ describe('@askmydoc/db exports', () => {
     }
   });
 });
+
+describe('@askmydoc/db entry point', () => {
+  it('exports no Drizzle tables', async () => {
+    const { is } = await import('drizzle-orm');
+    const { PgTable } = await import('drizzle-orm/pg-core');
+    const entry: Record<string, unknown> = await import('./index');
+    for (const [name, value] of Object.entries(entry)) {
+      expect(is(value, PgTable), `${name} is a table`).toBe(false);
+    }
+    expect(Object.keys(entry)).toEqual(expect.arrayContaining(['withUser', 'ensureUser']));
+  });
+});

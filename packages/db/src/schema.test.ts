@@ -121,6 +121,19 @@ describe('migrate', () => {
     expect(await embeddingColumnType()).toBe('vector(1024)');
   });
 
+  it('does not record embedding_config when the embedding column predates this run', async () => {
+    await db().execute(sql`delete from embedding_config`);
+    try {
+      // The 1024-dim column came from an earlier run; recording openai (1536) would lie.
+      await migrate(db(), openai);
+      expect(await embeddingConfig()).toEqual([]);
+    } finally {
+      await db().execute(sql`
+        insert into embedding_config (provider, model, dim)
+        values ('qwen-local', 'qwen3-embedding:0.6b', 1024)`);
+    }
+  });
+
   it('indexes embedding (HNSW, cosine), tsv (GIN) and user_id on every table', async () => {
     const indexes = await db().execute<{ tablename: string; indexdef: string }>(sql`
       select tablename, indexdef from pg_indexes where schemaname = 'public'`);

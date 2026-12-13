@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { loadConfig, type Preset } from '@askmydoc/core';
 import { sql } from 'drizzle-orm';
 import { closeConnections, ownerDb, type Drizzle } from './connection';
+import { getEmbeddingConfig, setEmbeddingConfig } from './repos/system';
 
 const migrationsDir = new URL('../migrations/', import.meta.url);
 const embedDimPlaceholder = '{{EMBED_DIM}}';
@@ -26,8 +27,8 @@ function readMigrations(): Migration[] {
 
 /**
  * Applies pending migrations as the owner, sizing `chunks.embedding` from the preset.
- * On a fresh database it records the preset in `embedding_config`; an existing row is
- * never changed (only `reembed` does that).
+ * When this run creates that column (a fresh database) it records the preset in
+ * `embedding_config`; an existing row is never changed (only `reembed` does that).
  */
 export async function migrate(
   db: Drizzle,
@@ -48,17 +49,23 @@ export async function migrate(
     const applied = new Set(
       (await tx.execute<{ tag: string }>(sql`select tag from schema_migrations`)).map((r) => r.tag),
     );
+    let sizedEmbeddingColumn = false;
     for (const { tag, statements } of readMigrations()) {
       if (applied.has(tag)) continue;
       for (const statement of statements) {
+        sizedEmbeddingColumn ||= statement.includes(embedDimPlaceholder);
         await tx.execute(sql.raw(statement.replaceAll(embedDimPlaceholder, `${preset.embedDim}`)));
       }
       await tx.execute(sql`insert into schema_migrations (tag) values (${tag})`);
     }
-    await tx.execute(sql`
-      insert into embedding_config (provider, model, dim)
-      values (${preset.name}, ${preset.embedModel}, ${preset.embedDim})
-      on conflict do nothing`);
+    // Record the preset only when this run sized the column from it: a missing row on
+    // an older database says nothing about which model its vectors came from.
+    if (sizedEmbeddingColumn && !(await getEmbeddingConfig(tx))) {
+      await setEmbeddingConfig(
+        { provider: preset.name, model: preset.embedModel, dim: preset.embedDim },
+        tx,
+      );
+    }
   });
 }
 
