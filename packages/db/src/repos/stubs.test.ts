@@ -4,7 +4,6 @@ import * as db from '../index';
 const stubs = {
   documents: ['getDocument', 'renameDocument', 'setDocumentState', 'deleteDocument'],
   versions: ['listVersions', 'getVersionPages', 'deleteVersion'],
-  search: ['searchChunks'],
 };
 
 describe('repo signature stubs', () => {
