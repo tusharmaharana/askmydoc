@@ -66,7 +66,7 @@ All open `withUser(userId, …)` themselves; docstrings say so (#31). Outcomes a
 
 `versions.ts`
 - `listVersions(userId, documentId)` → versions with `isActive`, active first, then `versionNo` desc.
-- `activateVersion(userId, documentId, versionId)` → `'activated' | 'not_found' | 'wrong_document' | 'not_ready'` (#31). Version not found for this user → `not_found`; found under another of the user's documents → `wrong_document`; not `ready` → `not_ready`. Activating the already-active version → `activated` (idempotent).
+- `makeVersionActive(userId, documentId, versionId)` (new, for the manual route) → `'activated' | 'not_found' | 'wrong_document' | 'not_ready'` (#31). Version not found for this user → `not_found`; found under another of the user's documents → `wrong_document`; not `ready` → `not_ready`. Activating the already-active version → `activated` (idempotent).
 - `deleteVersion(userId, documentId, versionId)` → `{ outcome: 'deleted'; storagePath } | 'not_found' | 'wrong_document' | 'active' | 'processing'` (#31: takes the document id). Locks the document row so it can't race an activation.
 - **Guarded status writes** (#65 part 1, #69): `setVersionStatus` becomes compare-and-set. Allowed transitions: `pending → processing`, `processing → processing` (retry), `processing → ready`, `pending|processing → failed`. Anything else returns false and writes nothing; in particular `failed` never lands on a `ready` version, and `ready` never on a `failed` one. Its return stays `boolean` (false = not found *or* transition refused), so `ProcessVersionDeps` is unchanged. An unconditional writer is not kept.
 - `createVersion` exists (spec 1).
@@ -75,7 +75,7 @@ All open `withUser(userId, …)` themselves; docstrings say so (#31). Outcomes a
 ### Activation rules (pipeline, `packages/core/src/pipeline/`)
 
 - **Highest version number wins (user's decision).** Automatic activation by the pipeline, for a fresh run *and* for a redelivered job of a version already `ready` (#67), happens only if the document has no active version or the version's `versionNo` is higher than the active version's. Finish order doesn't matter, so a retried, timed-out or rescanned older upload never takes over from a newer one (R3), and a run that died between `ready` and activate still takes over on redelivery.
-- The check and the update happen in one statement or transaction, so two runs can't race past it: a separate repo function `autoActivateVersion(userId, documentId, versionId)` → `'activated' | 'superseded' | 'not_found' | 'not_ready'`, used only by the pipeline. The manual route keeps `activateVersion`, which has no version-number check (rollback). `ProcessVersionDeps.activateVersion` is wired to `autoActivateVersion` (both in C's lane).
+- The check and the update happen in one statement or transaction, so two runs can't race past it. This is the existing repo `activateVersion(userId, documentId, versionId): Promise<boolean>`, which keeps its name and signature (false = not found, not ready, or superseded) and gains the version-number check. Reason: `apps/api/src/server.ts` (not C's lane) wires it into `ProcessVersionDeps`, so keeping its shape lets the guard reach the running app without a wiring change. The manual route uses the new `makeVersionActive`, which has no version-number check (rollback).
 - Accepted consequence: if the user rolls back to v1 while v2 is still processing, v2 takes over when it becomes ready; the user rolls back again. Pinning a rollback would need a schema column and is not in scope.
 - Any outcome but `activated` in the pipeline means another version won; the pipeline stops without error.
 - `markVersionFailedAfterRetries` uses the guarded write, so a final failure after a timed-out run already made the version `ready` is a no-op (#65 scenario).
@@ -121,7 +121,7 @@ A body busboy can't parse (bad boundary, truncated) → 400 `validation` with th
 
 | Issue | Decision |
 |---|---|
-| #31 | In: tagged outcomes, `deleteVersion` takes document id, docstrings. `wrong_document` → 404 (not 400). |
+| #31 | In: tagged outcomes (via new `makeVersionActive`; `activateVersion` keeps its boolean shape for the pipeline wiring), `deleteVersion` takes document id, docstrings. `wrong_document` → 404 (not 400). |
 | #32 | Split: post-commit file delete in; orphan sweep → new deferred issue (needs `FileStore.list`, boot hook). |
 | #33 | PATCH part in (atomic, empty → 400). Title truncation already done in spec 1. |
 | #65 | Commit 1 (guarded writes) in; commit 2 (cancellation) stays deferred. |
