@@ -15,6 +15,9 @@ function apiEnv(key: 'API_HOST' | 'API_PORT'): string | undefined {
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // The rewrite proxy gives up after 30 s by default, but /ask makes an embed call and a chat
+  // call that may each take up to 120 s on a slow local model; 300 s covers both with headroom.
+  experimental: { proxyTimeout: 300_000 },
   // Same origin for the browser, so the session cookie (spec A) needs no CORS. The target is
   // the API's own API_HOST, not a fixed localhost: localhost may resolve to ::1 while the API
   // binds 127.0.0.1 (its default), or the reverse, and either mismatch refuses every request.
