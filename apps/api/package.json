@@ -5,6 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "start": "tsx --env-file=../../.env.local src/server.ts",
     "reembed": "tsx --env-file=../../.env.local src/scripts/reembed.ts"
   },
   "dependencies": {
