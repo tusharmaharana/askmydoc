@@ -8,3 +8,18 @@ export {
   type JobQueue,
   type JobQueueOptions,
 } from './queue/job-queue';
+export type {
+  ChatMessage,
+  ChatModel,
+  ChunkDraft,
+  Chunker,
+  DocumentParser,
+  Embedder,
+  FileStore,
+  ParsedPage,
+} from './interfaces';
+export { FakeChatModel, type ChatScript } from './fakes/chat';
+export { FakeChunker } from './fakes/chunker';
+export { FakeEmbedder } from './fakes/embedder';
+export { FakeParser } from './fakes/parser';
+export { LocalFileStore } from './files/local-file-store';
