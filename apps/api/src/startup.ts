@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net';
 import { PRESET_NAMES, type AppConfig } from '@askmydoc/core';
 import {
   getEmbeddingConfig,
@@ -13,13 +14,41 @@ export class StartupError extends Error {
   override name = 'StartupError';
 }
 
+// Loopback only by default: the browser talks to the API through the Next.js rewrite on the
+// same machine.
+const DEFAULT_HOST = '127.0.0.1';
+
+/** The interface the API listens on: `API_HOST`, or 127.0.0.1 when unset. */
+export function resolveHost(env: NodeJS.ProcessEnv): string {
+  return env.API_HOST?.trim() || DEFAULT_HOST;
+}
+
+function isLoopback(host: string): boolean {
+  const normalized = host.toLowerCase();
+  if (normalized === 'localhost' || normalized === '::1') return true;
+  return isIPv4(normalized) && normalized.startsWith('127.');
+}
+
 /**
  * Whether the API accepts the fake `x-test-user-id` header: always under NODE_ENV=test, and
  * with AUTH_MODE=fake only under NODE_ENV=development (`npm run dev` sets it). Any other
  * NODE_ENV, including none (`npm start`), refuses AUTH_MODE=fake, because the header lets
- * anyone who can reach the API act as any user.
+ * anyone who can reach the API act as any user. For the same reason fake auth refuses a
+ * non-loopback `API_HOST`: other machines on the network could otherwise impersonate users.
  */
 export function resolveFakeAuth(env: NodeJS.ProcessEnv): boolean {
+  const fakeAuth = isFakeAuthAllowed(env);
+  const host = resolveHost(env);
+  if (fakeAuth && !isLoopback(host)) {
+    throw new StartupError(
+      `Fake auth lets anyone who can reach the API act as any user, so it is allowed only on a ` +
+        `loopback API_HOST (127.0.0.1, ::1 or localhost), not API_HOST=${host}.`,
+    );
+  }
+  return fakeAuth;
+}
+
+function isFakeAuthAllowed(env: NodeJS.ProcessEnv): boolean {
   if (env.NODE_ENV === 'test') return true;
   if (env.AUTH_MODE !== 'fake') return false;
   if (env.NODE_ENV === 'development') return true;

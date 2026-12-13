@@ -93,8 +93,15 @@ describe('startServer', () => {
     expect((server.address() as AddressInfo).address).toBe('127.0.0.1');
     await new Promise((resolve) => server!.close(resolve));
 
-    server = await startServer(options({ ...testEnv, API_HOST: '0.0.0.0' }));
+    server = await startServer(
+      options({ ...testEnv, NODE_ENV: 'production', API_HOST: '0.0.0.0' }),
+    );
     expect((server.address() as AddressInfo).address).toBe('0.0.0.0');
+  });
+
+  it('refuses to start with AUTH_MODE=fake on a non-loopback API_HOST', async () => {
+    const env = { ...testEnv, NODE_ENV: 'development', AUTH_MODE: 'fake', API_HOST: '0.0.0.0' };
+    await expect(startServer(options(env))).rejects.toThrow(/API_HOST=0\.0\.0\.0/);
   });
 
   it('npm run dev starts the api with NODE_ENV=development', () => {

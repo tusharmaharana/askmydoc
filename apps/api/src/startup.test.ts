@@ -3,7 +3,7 @@ import { closeConnections, getEmbeddingConfig } from '@askmydoc/db';
 import { ownerDb } from '@askmydoc/db/testing';
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
-import { checkStartup, resolveFakeAuth, StartupError } from './startup';
+import { checkStartup, resolveFakeAuth, resolveHost, StartupError } from './startup';
 import { testEnv } from './test-deps';
 
 afterAll(closeConnections);
@@ -94,5 +94,42 @@ describe('resolveFakeAuth', () => {
   ])('refuses AUTH_MODE=fake with %j', (env, message) => {
     expect(() => resolveFakeAuth(env)).toThrow(StartupError);
     expect(() => resolveFakeAuth(env)).toThrow(message);
+  });
+
+  it.each([
+    '0.0.0.0',
+    '192.168.1.20',
+    '::',
+    '[::1]',
+    '::ffff:127.0.0.1',
+    '127.0.0.1.evil',
+    'localhost.',
+    '127.1',
+  ])('refuses fake auth when API_HOST=%s is not loopback', (host) => {
+    const env = { NODE_ENV: 'development', AUTH_MODE: 'fake', API_HOST: host };
+    expect(() => resolveFakeAuth(env)).toThrow(StartupError);
+    expect(() => resolveFakeAuth(env)).toThrow(`not API_HOST=${host}.`);
+    expect(() => resolveFakeAuth({ NODE_ENV: 'test', API_HOST: host })).toThrow(StartupError);
+  });
+
+  it.each(['127.0.0.1', '127.0.1.1', '::1', 'localhost', ' localhost ', ''])(
+    'allows fake auth on the loopback host %j',
+    (host) => {
+      const env = { NODE_ENV: 'development', AUTH_MODE: 'fake', API_HOST: host };
+      expect(resolveFakeAuth(env)).toBe(true);
+    },
+  );
+
+  it.each(['0.0.0.0', '192.168.1.20'])('allows API_HOST=%s when fake auth is off', (host) => {
+    expect(resolveFakeAuth({ NODE_ENV: 'development', API_HOST: host })).toBe(false);
+    expect(resolveFakeAuth({ NODE_ENV: 'production', API_HOST: host })).toBe(false);
+  });
+});
+
+describe('resolveHost', () => {
+  it('defaults to 127.0.0.1 and trims API_HOST', () => {
+    expect(resolveHost({})).toBe('127.0.0.1');
+    expect(resolveHost({ API_HOST: '  ' })).toBe('127.0.0.1');
+    expect(resolveHost({ API_HOST: ' 0.0.0.0 ' })).toBe('0.0.0.0');
   });
 });

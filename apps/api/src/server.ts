@@ -13,7 +13,7 @@ import {
 import { closeConnections, findUnfinishedVersions } from '@askmydoc/db';
 import { createApp, type AppDeps } from './app';
 import { modelsReachability } from './health';
-import { checkStartup, resolveFakeAuth } from './startup';
+import { checkStartup, resolveFakeAuth, resolveHost } from './startup';
 
 // fakeAuth is not an option: it always comes from env, through the same check that may refuse to start.
 export interface ServerOptions extends Partial<Omit<AppDeps, 'config' | 'fakeAuth'>> {
@@ -25,9 +25,6 @@ export interface ServerOptions extends Partial<Omit<AppDeps, 'config' | 'fakeAut
 
 const uploadsDir = fileURLToPath(new URL('../../../data/uploads', import.meta.url));
 const DEFAULT_PORT = 4000;
-// Loopback only by default: the API trusts whatever reaches it in fake-auth mode, and the
-// browser talks to it through the Next.js rewrite on the same machine.
-const DEFAULT_HOST = '127.0.0.1';
 
 /** Checks the configuration, resumes unfinished jobs and starts listening. Throws if it must not start. */
 export async function startServer(options: ServerOptions): Promise<Server> {
@@ -54,8 +51,7 @@ export async function startServer(options: ServerOptions): Promise<Server> {
   const resumed = await resumePending(deps.queue, findUnfinishedVersions);
   if (resumed > 0) console.log(`Resumed ${resumed} unfinished version(s).`);
 
-  const host = options.env.API_HOST?.trim() || DEFAULT_HOST;
-  const server = createApp(deps).listen(options.port, host);
+  const server = createApp(deps).listen(options.port, resolveHost(options.env));
   await once(server, 'listening');
 
   // Model reachability is not a startup condition: warn and keep serving.
