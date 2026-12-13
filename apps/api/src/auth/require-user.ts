@@ -3,8 +3,10 @@ import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { sendError } from '../middleware/error-handler';
 
-// Fake authentication for tests and local development. Track A replaces this file with
-// GitHub OAuth sessions; the export and its contract (set req.userId or answer 401) stay.
+// Fake authentication for tests and local development. Track A adds the real session check
+// (GitHub OAuth session cookie) here and keeps this fake x-test-user-id mode for NODE_ENV=test /
+// AUTH_MODE=fake and its tests unchanged: tracks C, D and E authenticate their API tests with
+// the header. The export and its contract (set req.userId or answer 401) stay.
 
 const UserId = z.uuid();
 

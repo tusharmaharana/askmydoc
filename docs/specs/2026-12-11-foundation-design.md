@@ -137,7 +137,7 @@ Also: never expose sequential IDs (uuids everywhere); return 404 (not 403) for o
 Express middleware contract: sets `req.userId: string` or responds 401. Spec 0 ships:
 - `requireUser` interface + **fake** implementation in `apps/api/src/auth/require-user.ts` reading `x-test-user-id` header, enabled only when `NODE_ENV=test` (or `AUTH_MODE=fake` in dev) — used by specs C, D, E. `AUTH_MODE=fake` with `NODE_ENV=production` refuses to start. A header value that is not a uuid → 401. Because user-data rows reference `users(id)`, the fake upserts a `users` row for that id through `repos/auth.ts`.
 - `app.ts` mounts the auth router without `requireUser`, and the documents and ask routers behind it.
-- Spec A replaces `auth/require-user.ts` with GitHub OAuth (hand-written flow in Express, httpOnly session cookie, `sessions` table). Next.js rewrites `/api/*` → Express, so cookies are same-origin. GitHub callback: `http://localhost:3000/api/auth/github/callback`.
+- Spec A adds the real session check to `auth/require-user.ts`: GitHub OAuth (hand-written flow in Express, httpOnly session cookie, `sessions` table). It keeps the fake `x-test-user-id` mode (`NODE_ENV=test` / `AUTH_MODE=fake`) and its tests unchanged, because specs C, D and E authenticate their API tests with that header and are integrated with A only in F. Next.js rewrites `/api/*` → Express, so cookies are same-origin. GitHub callback: `http://localhost:3000/api/auth/github/callback`.
 
 ### Model client + presets
 
