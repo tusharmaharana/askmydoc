@@ -41,6 +41,18 @@ export async function getEmbeddingConfig(
 }
 
 /**
+ * Whether `chunks.embedding` exists, i.e. migrate has sized it. With no `embedding_config`
+ * row, this tells the startup check whether `migrate` (fresh database) or `reembed` (column
+ * already built, model unknown) is the way out.
+ */
+export async function hasEmbeddingColumn(db: Drizzle | Tx = ownerDb()): Promise<boolean> {
+  const rows = await db.execute(sql`
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'chunks' and column_name = 'embedding'`);
+  return rows.length > 0;
+}
+
+/**
  * Writes the single `embedding_config` row, replacing any existing one. Only `migrate`
  * (fresh database) and `reembed` (after rebuilding the column) may call it; pass their
  * transaction as `db` so the row changes together with the column.

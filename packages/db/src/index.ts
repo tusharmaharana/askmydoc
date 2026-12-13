@@ -8,5 +8,10 @@ export * from './repos/auth';
 export * from './repos/chunks-write';
 export * from './repos/documents';
 export * from './repos/search';
-export { findUnfinishedVersions, getEmbeddingConfig, type EmbeddingConfig } from './repos/system';
+export {
+  findUnfinishedVersions,
+  getEmbeddingConfig,
+  hasEmbeddingColumn,
+  type EmbeddingConfig,
+} from './repos/system';
 export * from './repos/versions';

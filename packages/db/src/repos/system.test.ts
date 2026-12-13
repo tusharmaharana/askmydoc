@@ -3,7 +3,12 @@ import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
 import { truncateUserData } from '../test-support';
-import { findUnfinishedVersions, getEmbeddingConfig, setEmbeddingConfig } from './system';
+import {
+  findUnfinishedVersions,
+  getEmbeddingConfig,
+  hasEmbeddingColumn,
+  setEmbeddingConfig,
+} from './system';
 
 const qwenConfig = { provider: 'qwen-local', model: 'qwen3-embedding:0.6b', dim: 1024 };
 
@@ -74,5 +79,23 @@ describe('embedding config', () => {
     expect(await getEmbeddingConfig()).toBeNull();
     await setEmbeddingConfig(qwenConfig);
     expect(await getEmbeddingConfig()).toEqual(qwenConfig);
+  });
+});
+
+describe('hasEmbeddingColumn', () => {
+  it('is true on the migrated database', async () => {
+    expect(await hasEmbeddingColumn()).toBe(true);
+  });
+
+  it('is false without chunks.embedding', async () => {
+    const rollback = new Error('rollback');
+    await expect(
+      ownerDb().transaction(async (tx) => {
+        await tx.execute(sql`alter table chunks drop column embedding`);
+        expect(await hasEmbeddingColumn(tx)).toBe(false);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(await hasEmbeddingColumn()).toBe(true);
   });
 });

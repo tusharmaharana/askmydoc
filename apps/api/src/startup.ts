@@ -1,5 +1,5 @@
 import { PRESET_NAMES, type AppConfig } from '@askmydoc/core';
-import { getEmbeddingConfig, type EmbeddingConfig } from '@askmydoc/db';
+import { getEmbeddingConfig, hasEmbeddingColumn, type EmbeddingConfig } from '@askmydoc/db';
 
 /** Thrown when the API must not start; the message says what to fix. */
 export class StartupError extends Error {
@@ -37,8 +37,13 @@ export async function checkStartup(config: AppConfig): Promise<void> {
 
   const stored = await getEmbeddingConfig();
   if (!stored) {
+    // migrate records the row only when it sizes the column itself, so on a database whose
+    // column already exists only reembed (which rebuilds the vectors) can write it.
     throw new StartupError(
-      'The database has no embedding_config row; run `npm run migrate` first.',
+      (await hasEmbeddingColumn())
+        ? 'The database has no embedding_config row, so the model its embeddings came from is ' +
+            'unknown. Stop the API and run `npm run reembed` to rebuild them with MODEL_PROVIDER.'
+        : 'The database has no embedding_config row; run `npm run migrate` first.',
     );
   }
   const expected: EmbeddingConfig = {

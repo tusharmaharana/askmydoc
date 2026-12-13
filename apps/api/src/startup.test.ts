@@ -1,5 +1,7 @@
 import { loadConfig, type AppConfig } from '@askmydoc/core';
 import { closeConnections, getEmbeddingConfig } from '@askmydoc/db';
+import { ownerDb } from '@askmydoc/db/testing';
+import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { checkStartup, resolveFakeAuth, StartupError } from './startup';
 import { testEnv } from './test-deps';
@@ -34,6 +36,18 @@ describe('checkStartup', () => {
   it('refuses a preset that is not a known preset', async () => {
     const bogus = withPreset({ name: 'gemini' as never });
     await expect(checkStartup(bogus)).rejects.toThrow(/gemini/);
+  });
+
+  it('names npm run reembed when the row is missing but the column exists', async () => {
+    const saved = (await getEmbeddingConfig())!;
+    await ownerDb().execute(sql`delete from embedding_config`);
+    try {
+      await expect(checkStartup(qwen)).rejects.toThrow(/no embedding_config row.*npm run reembed/s);
+    } finally {
+      await ownerDb().execute(
+        sql`insert into embedding_config (provider, model, dim) values (${saved.provider}, ${saved.model}, ${saved.dim})`,
+      );
+    }
   });
 
   it('never writes embedding_config', async () => {
