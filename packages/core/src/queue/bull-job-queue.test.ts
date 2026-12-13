@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer, type Socket } from 'node:net';
 import { Queue, UnrecoverableError } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -7,6 +9,7 @@ import {
   BullJobQueue,
   DEFAULT_JOB_TIMEOUT_MS,
   FAILED_JOB_RETENTION_SECONDS,
+  pingRedis,
   readJobTimeoutMs,
   type BullJobQueueOptions,
   type QueuedJobState,
@@ -52,6 +55,39 @@ describe('BullJobQueue without Redis', () => {
       await queue.close();
       consoleError.mockRestore();
     }
+  });
+});
+
+describe('pingRedis without Redis', () => {
+  it('rejects when nothing listens on the port', async () => {
+    await expect(pingRedis('redis://127.0.0.1:1')).rejects.toThrow();
+  });
+
+  it('rejects after the timeout when the server never answers and leaves no connection open', async () => {
+    const sockets = new Set<Socket>();
+    const silent = createServer((socket) => {
+      sockets.add(socket);
+      socket.resume();
+      socket.on('close', () => sockets.delete(socket));
+    });
+    silent.listen(0, '127.0.0.1');
+    await once(silent, 'listening');
+    const { port } = silent.address() as { port: number };
+    try {
+      await expect(pingRedis(`redis://127.0.0.1:${port}`, 100)).rejects.toThrow();
+      await vi.waitFor(() => expect(sockets.size).toBe(0));
+      await sleep(200);
+      expect(sockets.size).toBe(0);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      silent.close();
+    }
+  });
+});
+
+describe.skipIf(!redisUrl)('pingRedis (needs REDIS_URL)', () => {
+  it('resolves when Redis answers', async () => {
+    await expect(pingRedis(redisUrl as string)).resolves.toBeUndefined();
   });
 });
 
@@ -369,6 +405,22 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
       expect(await queue.removeFailedJob('v1')).toBe(false);
       expect(await queue.removeFailedJob('missing')).toBe(false);
       expect(await queue.getJobState('v1')).toBe('waiting');
+    });
+
+    it('cleans failed jobs older than the given age', async () => {
+      const { queue } = create();
+      queue.register('process_version', async () => {
+        throw new UnrecoverableError('broken');
+      });
+      await queue.start();
+      await queue.enqueue(job('v1'));
+      await queue.drain();
+      expect(await queue.getJobState('v1')).toBe('failed');
+
+      await queue.cleanFailedJobs();
+      expect(await queue.getJobState('v1')).toBe('failed');
+      await queue.cleanFailedJobs(0);
+      expect(await queue.getJobState('v1')).toBeUndefined();
     });
 
     it("removes a version's job whatever state it is waiting or failed in", async () => {

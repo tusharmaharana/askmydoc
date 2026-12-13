@@ -5,6 +5,7 @@ export { PRESET_NAMES, type Preset, type PresetName } from './config/presets';
 export {
   BullJobQueue,
   DEFAULT_JOB_TIMEOUT_MS,
+  pingRedis,
   readJobTimeoutMs,
   type BullJobQueueOptions,
   type QueuedJobState,
@@ -17,6 +18,7 @@ export {
   type JobQueue,
   type JobQueueOptions,
 } from './queue/job-queue';
+export { rescanUnfinished, type RescanQueue } from './queue/rescan';
 export type {
   ChatMessage,
   ChatModel,

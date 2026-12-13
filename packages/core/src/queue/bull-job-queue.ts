@@ -31,6 +31,32 @@ class GenericJobError extends Error {
 }
 
 /**
+ * Connects to `url`, sends PING and disconnects; rejects if Redis does not answer within
+ * `timeoutMs`. The API calls it at boot, because without Redis no upload can be queued.
+ */
+export async function pingRedis(url: string, timeoutMs = READY_WAIT_MS): Promise<void> {
+  const client = new Redis(url, {
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 0,
+    retryStrategy: () => null,
+  });
+  // Connection errors surface through connect() and ping(); without a listener ioredis also
+  // reports them as unhandled.
+  client.on('error', () => {});
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Redis did not answer in time')), timeoutMs);
+    });
+    await Promise.race([client.connect().then(() => client.ping()), timedOut]);
+  } finally {
+    clearTimeout(timer);
+    client.disconnect();
+  }
+}
+
+/**
  * Reads `JOB_TIMEOUT_MS`: how long one attempt may run and the worker's lock duration.
  * Defaults to 10 minutes, so a slow model costs latency rather than failures.
  */
@@ -181,6 +207,15 @@ export class BullJobQueue implements JobQueue {
   async removeFailedJob(versionId: string): Promise<boolean> {
     if ((await this.getJobState(versionId)) !== 'failed') return false;
     return (await this.queue.remove(versionId)) === 1;
+  }
+
+  /**
+   * Removes failed jobs older than `olderThanMs` (default 24 h). BullMQ applies `removeOnFail`'s
+   * age only when another job fails, so on a quiet queue a failed job's ids would outlive it.
+   */
+  async cleanFailedJobs(olderThanMs = FAILED_JOB_RETENTION_SECONDS * 1000): Promise<void> {
+    // A limit of 0 means no limit in BullMQ's clean.
+    await this.queue.clean(olderThanMs, 0, 'failed');
   }
 
   /**
