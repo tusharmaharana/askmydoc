@@ -12,7 +12,7 @@ const webDir = fileURLToPath(new URL('..', import.meta.url));
 const nextBin = createRequire(import.meta.url).resolve('next/dist/bin/next');
 
 async function freePort(): Promise<number> {
-  const server = createServer().listen(0);
+  const server = createServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
   server.close();
@@ -43,18 +43,22 @@ async function startStack(apiHost: string): Promise<Stack> {
   await once(api, 'listening');
   const apiPort = (api.address() as AddressInfo).port;
   const webPort = await freePort();
-  const url = `http://localhost:${webPort}`;
-  const web = spawn(process.execPath, [nextBin, 'dev', '--port', String(webPort)], {
-    cwd: webDir,
-    // Its own build dir, so the smoke test can run beside a developer's `npm run dev`.
-    env: {
-      ...process.env,
-      API_HOST: apiHost,
-      API_PORT: String(apiPort),
-      NEXT_DIST_DIR: '.next-test',
+  const url = `http://127.0.0.1:${webPort}`;
+  const web = spawn(
+    process.execPath,
+    [nextBin, 'dev', '-H', '127.0.0.1', '--port', String(webPort)],
+    {
+      cwd: webDir,
+      // Its own build dir, so the smoke test can run beside a developer's `npm run dev`.
+      env: {
+        ...process.env,
+        API_HOST: apiHost,
+        API_PORT: String(apiPort),
+        NEXT_DIST_DIR: '.next-test',
+      },
+      stdio: 'ignore',
     },
-    stdio: 'ignore',
-  });
+  );
   await waitUntilServing(url, Date.now() + 90_000);
   return { api, web, url };
 }

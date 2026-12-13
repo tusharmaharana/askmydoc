@@ -11,4 +11,10 @@ describe('web scripts', () => {
     };
     expect(scripts[name]).toMatch(/^next \w+ -H 127\.0\.0\.1$/);
   });
+
+  // The smoke test runs Next beside an api with fake auth, so it must bind loopback too.
+  it('the smoke test starts Next on 127.0.0.1', () => {
+    const src = readFileSync(new URL('./rewrite.test.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/\[nextBin, 'dev', '-H', '127\.0\.0\.1', '--port', /);
+  });
 });
