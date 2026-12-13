@@ -1,8 +1,11 @@
 import type { ParsedPage } from '@askmydoc/core';
+import { and, eq, exists, max } from 'drizzle-orm';
+import { documents, documentVersions } from '../schema';
+import { withUser } from '../with-user';
 import { notImplemented } from './not-implemented';
 
-// Track C implements these. Each runs inside withUser(userId, …), so another user's
-// version is never found: callers answer 404, never 403.
+// Each runs inside withUser(userId, …), so another user's version is never found:
+// callers answer 404, never 403. Track C implements the remaining stubs.
 
 /** Processing status of a version; only a `ready` version can be active. */
 export type VersionStatus = 'pending' | 'processing' | 'ready' | 'failed';
@@ -46,12 +49,37 @@ export type DeleteVersionResult =
   { outcome: 'deleted'; storagePath: string } | { outcome: 'not_found' } | { outcome: 'active' };
 
 /** Adds a `pending` version with the document's next `versionNo`; null if the document is not found. */
-export const createVersion =
-  notImplemented<(userId: string, input: NewVersion) => Promise<Version | null>>('createVersion');
+export async function createVersion(userId: string, input: NewVersion): Promise<Version | null> {
+  return withUser(userId, async (tx) => {
+    // Locking the document serializes concurrent uploads, so they don't race for one versionNo.
+    const [document] = await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.id, input.documentId), eq(documents.userId, userId)))
+      .for('update');
+    if (!document) return null;
+    const [latest] = await tx
+      .select({ versionNo: max(documentVersions.versionNo) })
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, document.id));
+    const [version] = await tx
+      .insert(documentVersions)
+      .values({ ...input, userId, versionNo: (latest?.versionNo ?? 0) + 1 })
+      .returning();
+    return version!;
+  });
+}
 
 /** One of the user's versions (including `storagePath` and `mime`), or null if not found. */
-export const getVersion =
-  notImplemented<(userId: string, versionId: string) => Promise<Version | null>>('getVersion');
+export async function getVersion(userId: string, versionId: string): Promise<Version | null> {
+  return withUser(userId, async (tx) => {
+    const [version] = await tx
+      .select()
+      .from(documentVersions)
+      .where(and(eq(documentVersions.id, versionId), eq(documentVersions.userId, userId)));
+    return version ?? null;
+  });
+}
 
 /** A document's versions for `GET /documents/:id`: the active one first, then newest first. */
 export const listVersions =
@@ -64,33 +92,68 @@ export const getVersionPages =
   notImplemented<(userId: string, versionId: string) => Promise<ParsedPage[]>>('getVersionPages');
 
 /**
- * Sets a version's status, with its error (for `failed`) or warnings.
+ * Sets a version's status, with its error (for `failed`) or warnings. The error is
+ * cleared for any other status; warnings are kept unless new ones are given.
  * @returns false if the version is not found for this user.
  */
-export const setVersionStatus =
-  notImplemented<
-    (
-      userId: string,
-      versionId: string,
-      status: VersionStatus,
-      details?: { error?: string | null; warnings?: string[] },
-    ) => Promise<boolean>
-  >('setVersionStatus');
+export async function setVersionStatus(
+  userId: string,
+  versionId: string,
+  status: VersionStatus,
+  details: { error?: string | null; warnings?: string[] } = {},
+): Promise<boolean> {
+  return withUser(userId, async (tx) => {
+    const updated = await tx
+      .update(documentVersions)
+      .set({
+        status,
+        error: status === 'failed' ? (details.error ?? null) : null,
+        ...(details.warnings && { warnings: details.warnings }),
+      })
+      .where(and(eq(documentVersions.id, versionId), eq(documentVersions.userId, userId)))
+      .returning({ id: documentVersions.id });
+    return updated.length > 0;
+  });
+}
 
 /**
- * Makes a `ready` version of the document its active version.
+ * Makes a `ready` version of the document its active version and bumps `updatedAt`.
  * @returns false if the document or version is not found for this user, the version
  *   belongs to another document, or it is not `ready`.
  */
-export const activateVersion =
-  notImplemented<(userId: string, documentId: string, versionId: string) => Promise<boolean>>(
-    'activateVersion',
-  );
+export async function activateVersion(
+  userId: string,
+  documentId: string,
+  versionId: string,
+): Promise<boolean> {
+  return withUser(userId, async (tx) => {
+    const readyVersion = tx
+      .select({ id: documentVersions.id })
+      .from(documentVersions)
+      .where(
+        and(
+          eq(documentVersions.id, versionId),
+          eq(documentVersions.documentId, documentId),
+          eq(documentVersions.userId, userId),
+          eq(documentVersions.status, 'ready'),
+        ),
+      );
+    const updated = await tx
+      .update(documents)
+      .set({ activeVersionId: versionId, updatedAt: new Date() })
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId), exists(readyVersion)))
+      .returning({ id: documents.id });
+    return updated.length > 0;
+  });
+}
 
 /**
  * Deletes an inactive version with its pages and chunks. The active version is refused
- * (also enforced by a database trigger). On success returns the storage path so the
- * caller deletes the file too.
+ * (also enforced by a database trigger). A version still `pending` or `processing`
+ * (including between job retries) is refused too, so a delete never races a running job:
+ * the route answers 409 `processing`. Track C adds that outcome to
+ * {@link DeleteVersionResult} and also removes the version's queue job. On success returns
+ * the storage path so the caller deletes the file too.
  */
 export const deleteVersion =
   notImplemented<(userId: string, versionId: string) => Promise<DeleteVersionResult>>(

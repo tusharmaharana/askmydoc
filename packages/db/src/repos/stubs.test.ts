@@ -2,23 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as db from '../index';
 
 const stubs = {
-  documents: [
-    'listDocuments',
-    'getDocument',
-    'createDocument',
-    'renameDocument',
-    'setDocumentState',
-    'deleteDocument',
-  ],
-  versions: [
-    'createVersion',
-    'getVersion',
-    'listVersions',
-    'getVersionPages',
-    'setVersionStatus',
-    'activateVersion',
-    'deleteVersion',
-  ],
+  documents: ['getDocument', 'renameDocument', 'setDocumentState', 'deleteDocument'],
+  versions: ['listVersions', 'getVersionPages', 'deleteVersion'],
   'chunks-write': ['savePages', 'saveChunks'],
   search: ['searchChunks'],
 };
