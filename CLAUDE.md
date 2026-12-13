@@ -21,7 +21,7 @@ TypeScript, Node 22 LTS (enforced by `engine-strict`), npm workspaces. Next.js +
 4. **Never answer without evidence.** No citation → refuse.
 5. **Delete means gone:** anything new derived from a document (table, file, cache) must be removed by document/version delete, with a test proving it.
 6. **No secrets in the repo.** Keys live in `.env.local`; add new vars to `.env.example` without values.
-7. **Tests use fakes** (FakeEmbedder, FakeChatModel, FakeParser, FakeChunker, fake auth header, `LocalFileStore` on a temp dir, the job queue's inline test mode). Never call Ollama, OpenAI or LlamaParse in tests.
+7. **Tests use fakes** (FakeEmbedder, FakeChatModel, FakeParser, FakeChunker, fake auth header, `LocalFileStore` on a temp dir, the job queue's inline test mode). Never call Ollama, OpenAI or LlamaParse in tests. Seed or inspect rows with raw SQL only inside `*.test.ts` files (`ownerDb` from `@askmydoc/db/testing`): lint rejects `drizzle-orm`, `postgres` and `@askmydoc/db/testing` in any other file outside `packages/db`.
 
 ## Comments and documentation
 - Don't write comments that narrate what the code does; use clear names instead.
