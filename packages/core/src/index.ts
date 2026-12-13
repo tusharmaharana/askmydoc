@@ -23,3 +23,9 @@ export { FakeChunker } from './fakes/chunker';
 export { FakeEmbedder } from './fakes/embedder';
 export { FakeParser } from './fakes/parser';
 export { LocalFileStore } from './files/local-file-store';
+export {
+  createModels,
+  ModelError,
+  ModelsUnavailableError,
+  type ModelClientOptions,
+} from './models/openai-compatible';
