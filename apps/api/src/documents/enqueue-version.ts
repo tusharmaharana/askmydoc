@@ -7,8 +7,8 @@ const QUEUE_FAILED = 'could not queue processing';
 
 /**
  * Queues processing of a freshly stored `pending` version. On an enqueue failure it marks the
- * version `failed` and answers 503 `queue_unavailable`, returning false; the caller must not
- * answer again.
+ * version `failed` only while it is still `pending`, answers 503 `queue_unavailable` and
+ * returns false; the caller must not answer again.
  */
 export async function enqueueVersion(
   deps: Pick<AppDeps, 'queue'>,
@@ -20,7 +20,7 @@ export async function enqueueVersion(
     await deps.queue.enqueue({ kind: 'process_version', userId, versionId });
     return true;
   } catch (error) {
-    // Not retried here, so no duplicate job; the failed version is visible and deletable.
+    // Not retried here, so a job the rejected add may still have stored is never duplicated.
     console.error(`could not queue version ${versionId}:`, error);
   }
   try {
@@ -31,8 +31,8 @@ export async function enqueueVersion(
       expectedStatus: 'pending',
     });
   } catch (error) {
-    // The version stays `pending` with no job (or with the stored one); the boot rescan
-    // (rescanUnfinished) enqueues a job for it on the next start, so it is not stuck.
+    // The version stays `pending` with no job (or with the stored one); the boot resume of
+    // unfinished versions (rescanUnfinished / resumePending) queues it on the next start.
     console.error(
       `could not mark version ${versionId} failed: ${error instanceof Error ? error.constructor.name : typeof error}`,
     );

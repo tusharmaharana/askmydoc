@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { AppDeps } from '../app';
+import { addVersionRoute } from './add-version';
 import { createDocumentRoute } from './create-document';
 import { deleteVersionRoute } from './delete-version';
 import { getDocumentRoute } from './get-document';
@@ -13,6 +14,7 @@ export function createDocumentsRouter(deps: AppDeps): Router {
   router.post('/', createDocumentRoute(deps));
   router.get('/:id', getDocumentRoute());
   router.patch('/:id', updateDocumentRoute());
+  router.post('/:id/versions', addVersionRoute(deps));
   router.delete('/:id/versions/:vid', deleteVersionRoute(deps));
   return router;
 }
