@@ -70,6 +70,26 @@ function isFakeAuthAllowed(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
+/** Refuses to start without the GitHub OAuth app's id and secret unless fake auth is on. */
+export function checkGithubEnv(env: NodeJS.ProcessEnv, fakeAuth: boolean): void {
+  if (fakeAuth) return;
+  if (!env.GITHUB_CLIENT_ID?.trim() || !env.GITHUB_CLIENT_SECRET?.trim()) {
+    throw new StartupError(
+      'GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set for GitHub sign-in ' +
+        '(or use AUTH_MODE=fake with NODE_ENV=development).',
+    );
+  }
+}
+
+/** `REDIS_URL`; refuses to start without it, because uploads could not be queued. */
+export function resolveRedisUrl(env: NodeJS.ProcessEnv): string {
+  const url = env.REDIS_URL?.trim();
+  if (!url) {
+    throw new StartupError('REDIS_URL is not set; uploads are queued in Redis (see .env.example).');
+  }
+  return url;
+}
+
 /**
  * Refuses to start on an unknown preset or a database embedded with another provider, model
  * or size. Only reads `embedding_config`: `migrate` and
