@@ -23,6 +23,18 @@ export function resolveHost(env: NodeJS.ProcessEnv): string {
   return env.API_HOST?.trim() || DEFAULT_HOST;
 }
 
+const DEFAULT_WEB_ORIGIN = 'http://localhost:3000';
+
+/** The web app's origin: `WEB_ORIGIN`, or the Next.js dev server when unset. */
+export function resolveWebOrigin(env: NodeJS.ProcessEnv): string {
+  const value = env.WEB_ORIGIN?.trim() || DEFAULT_WEB_ORIGIN;
+  const url = URL.parse(value);
+  if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+    throw new StartupError(`WEB_ORIGIN must be an http(s) URL such as ${DEFAULT_WEB_ORIGIN}.`);
+  }
+  return url.origin;
+}
+
 function isLoopback(host: string): boolean {
   const normalized = host.toLowerCase();
   if (normalized === 'localhost' || normalized === '::1') return true;

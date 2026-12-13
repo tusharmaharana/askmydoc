@@ -12,11 +12,12 @@ import {
 } from '@askmydoc/core';
 import { closeConnections, findUnfinishedVersions } from '@askmydoc/db';
 import { createApp, type AppDeps } from './app';
+import { createGithubClient } from './auth/github-client';
 import { modelsReachability } from './health';
-import { checkStartup, resolveFakeAuth, resolveHost } from './startup';
+import { checkStartup, resolveFakeAuth, resolveHost, resolveWebOrigin } from './startup';
 
 // fakeAuth is not an option: it always comes from env, through the same check that may refuse to start.
-export interface ServerOptions extends Partial<Omit<AppDeps, 'config' | 'fakeAuth'>> {
+export interface ServerOptions extends Partial<Omit<AppDeps, 'config' | 'fakeAuth' | 'webOrigin'>> {
   env: NodeJS.ProcessEnv;
   port: number;
   /** Registers the job handlers; runs before unfinished versions are re-enqueued, so none is dropped. */
@@ -30,6 +31,7 @@ const DEFAULT_PORT = 4000;
 export async function startServer(options: ServerOptions): Promise<Server> {
   const config = loadConfig(options.env);
   const fakeAuth = resolveFakeAuth(options.env);
+  const webOrigin = resolveWebOrigin(options.env);
   await checkStartup(config);
   // Test runs are not exposed; anywhere else a forgotten AUTH_MODE=fake must be hard to miss.
   if (fakeAuth && options.env.NODE_ENV !== 'test') {
@@ -46,6 +48,14 @@ export async function startServer(options: ServerOptions): Promise<Server> {
     queue: options.queue ?? createJobQueue(),
     fileStore: options.fileStore ?? new LocalFileStore(uploadsDir),
     fakeAuth,
+    github:
+      options.github ??
+      createGithubClient({
+        clientId: options.env.GITHUB_CLIENT_ID ?? '',
+        clientSecret: options.env.GITHUB_CLIENT_SECRET ?? '',
+        redirectUri: `${webOrigin}/api/auth/github/callback`,
+      }),
+    webOrigin,
   };
   options.registerJobHandlers?.(deps.queue);
   const resumed = await resumePending(deps.queue, findUnfinishedVersions);

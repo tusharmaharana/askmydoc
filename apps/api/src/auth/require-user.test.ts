@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { closeConnections } from '@askmydoc/db';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { closeConnections, createSession, upsertGithubUser } from '@askmydoc/db';
 import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { ApiError } from '@askmydoc/shared';
 import { sql } from 'drizzle-orm';
@@ -70,5 +70,61 @@ describe('fake requireUser', () => {
     const before = await ownerDb().execute(sql`select count(*)::int as n from users`);
     await request(echoApp()).get('/whoami').set('x-test-user-id', 'nope');
     expect(await ownerDb().execute(sql`select count(*)::int as n from users`)).toEqual(before);
+  });
+});
+
+async function signedInUser(expiresAt = new Date(Date.now() + 60_000)) {
+  const user = await upsertGithubUser({
+    githubId: randomInt(1, 2 ** 47),
+    login: 'octocat',
+    name: null,
+    avatarUrl: null,
+  });
+  const token = randomBytes(32).toString('base64url');
+  await createSession(createHash('sha256').update(token).digest('hex'), user.id, expiresAt);
+  return { user, cookie: `sid=${token}` };
+}
+
+describe('session requireUser', () => {
+  it.each([true, false])('sets req.userId from a valid sid cookie (fakeAuth %s)', async (fake) => {
+    const { user, cookie } = await signedInUser();
+    const res = await request(echoApp(fake)).get('/whoami').set('Cookie', cookie);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ userId: user.id });
+  });
+
+  it('rejects an unknown sid cookie', async () => {
+    const cookie = `sid=${randomBytes(32).toString('base64url')}`;
+    await expectUnauthorized(await request(echoApp(false)).get('/whoami').set('Cookie', cookie));
+  });
+
+  it('rejects an expired session', async () => {
+    const { cookie } = await signedInUser(new Date(Date.now() - 1000));
+    await expectUnauthorized(await request(echoApp(false)).get('/whoami').set('Cookie', cookie));
+  });
+
+  it('rejects a cookie holding the token hash instead of the token', async () => {
+    const { user } = await signedInUser();
+    const token = randomBytes(32).toString('base64url');
+    const sessionId = createHash('sha256').update(token).digest('hex');
+    await createSession(sessionId, user.id, new Date(Date.now() + 60_000));
+    const req = request(echoApp(false)).get('/whoami').set('Cookie', `sid=${sessionId}`);
+    await expectUnauthorized(await req);
+  });
+
+  it('never falls back to the cookie when the fake header is invalid', async () => {
+    const { cookie } = await signedInUser();
+    const req = request(echoApp()).get('/whoami').set('Cookie', cookie).set('x-test-user-id', 'x');
+    await expectUnauthorized(await req);
+  });
+
+  it('prefers a valid fake header over the cookie in fake mode', async () => {
+    const { cookie } = await signedInUser();
+    const id = randomUUID();
+    const res = await request(echoApp())
+      .get('/whoami')
+      .set('Cookie', cookie)
+      .set('x-test-user-id', id);
+    expect(res.body).toEqual({ userId: id });
   });
 });
