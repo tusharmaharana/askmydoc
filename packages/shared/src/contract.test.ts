@@ -115,6 +115,11 @@ describe('contract schemas', () => {
     expect(ApiError.parse(body)).toEqual(body);
   });
 
+  it('accepts processing, returned when a document is still being processed', () => {
+    const body = { error: { code: 'processing', message: 'Still processing, try again later' } };
+    expect(ApiError.parse(body)).toEqual(body);
+  });
+
   it('rejects an unknown error code', () => {
     expect(ApiError.safeParse({ error: { code: 'teapot', message: 'x' } }).success).toBe(false);
   });
