@@ -1,4 +1,4 @@
-export { appDb, closeConnections, ownerDb, type Drizzle } from './connection';
+export { appDb, closeConnections, ownerDb, pingDatabase, type Drizzle } from './connection';
 export { withUser, type Tx } from './with-user';
 export { reembed, type ReembedDeps } from './reembed';
 export { NotImplementedError } from './repos/not-implemented';

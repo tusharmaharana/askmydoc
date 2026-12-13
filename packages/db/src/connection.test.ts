@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appDb, closeConnections, ownerDb } from './connection';
+import { appDb, closeConnections, ownerDb, pingDatabase } from './connection';
 
 const probeTable = 'connection_test_probe';
 
@@ -30,6 +30,10 @@ describe('database connections', () => {
   afterAll(async () => {
     await ownerDb().execute(sql.raw(`drop table if exists ${probeTable}`));
     await closeConnections();
+  });
+
+  it('pingDatabase resolves while the database is up', async () => {
+    await expect(pingDatabase()).resolves.toBeUndefined();
   });
 
   it('points both database URLs at askmydoc_test', () => {

@@ -61,6 +61,12 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   prettier,
-  { rules: restrictions({ schema: true }) },
+  {
+    rules: {
+      ...restrictions({ schema: true }),
+      // A leading underscore marks a parameter kept for a stable signature, e.g. empty routers.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
   { files: ['packages/db/**'], rules: restrictions({ schema: false }) },
 );
