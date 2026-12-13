@@ -14,7 +14,7 @@ import {
 import * as db from '@askmydoc/db';
 import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { ApiError, DocumentDetail, DocumentSummary, MAX_UPLOAD_BYTES } from '@askmydoc/shared';
-import { sql } from 'drizzle-orm';
+import { DrizzleQueryError, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startServer, type StartedServer } from '../server';
@@ -22,7 +22,11 @@ import { failingEmbedder, testEnv } from '../test-deps';
 
 vi.mock('@askmydoc/db', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@askmydoc/db')>();
-  return { ...actual, createDocumentWithVersion: vi.fn(actual.createDocumentWithVersion) };
+  return {
+    ...actual,
+    createDocumentWithVersion: vi.fn(actual.createDocumentWithVersion),
+    listDocuments: vi.fn(actual.listDocuments),
+  };
 });
 
 const TEXT = 'Bikes must be locked to the rack. The bike rack is behind the kitchen.';
@@ -33,6 +37,7 @@ let uploadsRoot: string;
 beforeEach(async () => {
   await truncateUserData();
   vi.mocked(db.createDocumentWithVersion).mockClear();
+  vi.mocked(db.listDocuments).mockClear();
   uploadsRoot = mkdtempSync(join(tmpdir(), 'askmydoc-uploads-'));
 });
 afterEach(async () => {
@@ -271,5 +276,82 @@ describe('GET /api/documents', () => {
     const res = await request(s.server).get('/api/documents').set('x-test-user-id', randomUUID());
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
+  });
+});
+
+describe('malformed multipart', () => {
+  function rawUpload(s: StartedServer, contentType: string, body: string) {
+    return request(s.server)
+      .post('/api/documents')
+      .set('x-test-user-id', randomUUID())
+      .set('content-type', contentType)
+      .send(body);
+  }
+
+  it('answers 400 validation for a truncated multipart body', async () => {
+    const s = await start();
+    const body = [
+      '--xyz',
+      'Content-Disposition: form-data; name="file"; filename="bike.txt"',
+      'Content-Type: text/plain',
+      '',
+      'Bikes must be locked',
+    ].join('\r\n');
+
+    const res = await rawUpload(s, 'multipart/form-data; boundary=xyz', body);
+
+    expect(res.status).toBe(400);
+    expect(ApiError.parse(res.body).error.code).toBe('validation');
+    expect(db.createDocumentWithVersion).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 validation for a multipart content type without a boundary', async () => {
+    const s = await start();
+    const res = await rawUpload(s, 'multipart/form-data', '--xyz\r\n\r\n--xyz--');
+    expect(res.status).toBe(400);
+    expect(ApiError.parse(res.body).error.code).toBe('validation');
+  });
+});
+
+describe('unexpected route errors', () => {
+  const secret = 'secret-title-from-query';
+  function queryError() {
+    const cause = Object.assign(new Error(`duplicate key ${secret}`), { code: '23505' });
+    return new DrizzleQueryError(`insert into documents values ($1)`, [secret], cause);
+  }
+
+  function logged(spy: { mock: { calls: unknown[][] } }): string {
+    return spy.mock.calls.map((args) => args.map(String).join(' ')).join('\n');
+  }
+
+  it('logs only the error class and code on a failed create and answers 500 internal', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(db.createDocumentWithVersion).mockRejectedValueOnce(queryError());
+    const s = await start();
+
+    const res = await upload(s, randomUUID(), { name: 'bike.txt' }, secret);
+
+    expect(res.status).toBe(500);
+    expect(ApiError.parse(res.body).error.code).toBe('internal');
+    const log = logged(consoleError);
+    expect(log).toContain('DrizzleQueryError');
+    expect(log).toContain('23505');
+    expect(log).not.toContain(secret);
+    expect(log).not.toContain('insert into');
+  });
+
+  it('logs only the error class and code on a failed list and answers 500 internal', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(db.listDocuments).mockRejectedValueOnce(queryError());
+    const s = await start();
+
+    const res = await request(s.server).get('/api/documents').set('x-test-user-id', randomUUID());
+
+    expect(res.status).toBe(500);
+    expect(ApiError.parse(res.body).error.code).toBe('internal');
+    const log = logged(consoleError);
+    expect(log).toContain('DrizzleQueryError');
+    expect(log).toContain('23505');
+    expect(log).not.toContain(secret);
   });
 });
