@@ -9,6 +9,6 @@
     "allowJs": false,
     "plugins": [{ "name": "next" }]
   },
-  "include": ["next-env.d.ts", "next.config.ts", "app", "test"],
+  "include": ["next-env.d.ts", "next.config.ts", "proxy-host.ts", "app", "test"],
   "references": [{ "path": "../api" }, { "path": "../../packages/shared" }]
 }

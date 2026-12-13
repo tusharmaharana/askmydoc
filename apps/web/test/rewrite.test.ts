@@ -11,10 +11,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const webDir = fileURLToPath(new URL('..', import.meta.url));
 const nextBin = createRequire(import.meta.url).resolve('next/dist/bin/next');
 
-let api: Server;
-let web: ChildProcess | undefined;
-let webUrl: string;
-
 async function freePort(): Promise<number> {
   const server = createServer().listen(0);
   await once(server, 'listening');
@@ -35,32 +31,52 @@ async function waitUntilServing(url: string, deadline: number): Promise<void> {
   throw new Error(`Next dev server did not start at ${url}`);
 }
 
-beforeAll(async () => {
-  api = createApp(testDeps()).listen(0);
+interface Stack {
+  api: Server;
+  web: ChildProcess;
+  url: string;
+}
+
+// Each stack shares one build dir, so the stacks run one after another, never side by side.
+async function startStack(apiHost: string): Promise<Stack> {
+  const api = createApp(testDeps()).listen(0, apiHost);
   await once(api, 'listening');
   const apiPort = (api.address() as AddressInfo).port;
   const webPort = await freePort();
-  webUrl = `http://localhost:${webPort}`;
-  web = spawn(process.execPath, [nextBin, 'dev', '--port', String(webPort)], {
+  const url = `http://localhost:${webPort}`;
+  const web = spawn(process.execPath, [nextBin, 'dev', '--port', String(webPort)], {
     cwd: webDir,
     // Its own build dir, so the smoke test can run beside a developer's `npm run dev`.
-    env: { ...process.env, API_PORT: String(apiPort), NEXT_DIST_DIR: '.next-test' },
+    env: {
+      ...process.env,
+      API_HOST: apiHost,
+      API_PORT: String(apiPort),
+      NEXT_DIST_DIR: '.next-test',
+    },
     stdio: 'ignore',
   });
-  await waitUntilServing(webUrl, Date.now() + 90_000);
-});
+  await waitUntilServing(url, Date.now() + 90_000);
+  return { api, web, url };
+}
 
-afterAll(async () => {
-  if (web && web.exitCode === null) {
-    web.kill('SIGTERM');
-    await once(web, 'exit');
+async function stopStack(stack: Stack | undefined): Promise<void> {
+  if (!stack) return;
+  if (stack.web.exitCode === null) {
+    stack.web.kill('SIGTERM');
+    await once(stack.web, 'exit');
   }
-  api?.close();
-});
+  stack.api.close();
+}
 
 describe('web shell on the api with fakes', () => {
+  let stack: Stack | undefined;
+  beforeAll(async () => {
+    stack = await startStack('127.0.0.1');
+  });
+  afterAll(() => stopStack(stack));
+
   it('proxies /api/health to the api through the rewrite', async () => {
-    const res = await fetch(`${webUrl}/api/health`);
+    const res = await fetch(`${stack!.url}/api/health`);
     expect(res.status).toBe(200);
     expect(HealthResponse.parse(await res.json())).toEqual({
       db: 'down',
@@ -70,10 +86,26 @@ describe('web shell on the api with fakes', () => {
   });
 
   it('serves the home page that shows the health status', async () => {
-    const res = await fetch(webUrl);
+    const res = await fetch(stack!.url);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('AskMyDoc');
     expect(html).toContain('Service status');
+  });
+});
+
+// Next parses rewrite destinations as path patterns, so a bracketed IPv6 host such as [::1]
+// breaks every request at the framework level; only an end-to-end request catches that.
+describe('web proxy to an api listening on ::1', () => {
+  let stack: Stack | undefined;
+  beforeAll(async () => {
+    stack = await startStack('::1');
+  });
+  afterAll(() => stopStack(stack));
+
+  it('reaches /api/health through the rewrite', async () => {
+    const res = await fetch(`${stack!.url}/api/health`);
+    expect(res.status).toBe(200);
+    expect(HealthResponse.parse(await res.json()).models).toBe('up');
   });
 });
