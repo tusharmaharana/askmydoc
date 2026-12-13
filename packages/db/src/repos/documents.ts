@@ -1,8 +1,12 @@
-import type { Version, VersionStatus } from './versions';
+import { desc, eq, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { documents, documentVersions } from '../schema';
+import { withUser } from '../with-user';
+import type { NewVersion, Version, VersionStatus } from './versions';
 import { notImplemented } from './not-implemented';
 
-// Track C implements these. Each runs inside withUser(userId, …), so another user's
-// document is never found: callers answer 404, never 403.
+// Each runs inside withUser(userId, …), so another user's document is never found:
+// callers answer 404, never 403. Track C implements the remaining stubs.
 
 /** Whether a document is searched; disabled documents never are. */
 export type DocumentState = 'active' | 'disabled';
@@ -27,16 +31,73 @@ export interface DocumentListItem extends Document {
 }
 
 /** The user's documents, newest first. */
-export const listDocuments =
-  notImplemented<(userId: string) => Promise<DocumentListItem[]>>('listDocuments');
+export async function listDocuments(userId: string): Promise<DocumentListItem[]> {
+  const activeVersion = alias(documentVersions, 'active_version');
+  return withUser(userId, async (tx) => {
+    const rows = await tx
+      .select({
+        document: documents,
+        activeVersion,
+        latestStatus: sql<VersionStatus | null>`(
+          select ${documentVersions.status} from ${documentVersions}
+          where ${documentVersions.documentId} = ${documents.id}
+          order by ${documentVersions.versionNo} desc limit 1)`,
+      })
+      .from(documents)
+      .leftJoin(activeVersion, eq(activeVersion.id, documents.activeVersionId))
+      .where(eq(documents.userId, userId))
+      .orderBy(desc(documents.createdAt), desc(documents.id));
+    return rows.map((row) => ({
+      ...row.document,
+      activeVersion: row.activeVersion,
+      latestStatus: row.latestStatus,
+    }));
+  });
+}
 
 /** One of the user's documents, or null if it doesn't exist or belongs to someone else. */
 export const getDocument =
   notImplemented<(userId: string, documentId: string) => Promise<Document | null>>('getDocument');
 
 /** Creates an active document with no versions yet. */
-export const createDocument =
-  notImplemented<(userId: string, title: string) => Promise<Document>>('createDocument');
+export async function createDocument(userId: string, title: string): Promise<Document> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx.insert(documents).values({ userId, title }).returning();
+    return document!;
+  });
+}
+
+/**
+ * Creates an active document and its `pending` version 1 in one transaction, so an upload
+ * never leaves a document without its version. The version keeps the caller's `id`, under
+ * which the file was already stored; `documentId` comes from the new document.
+ */
+export async function createDocumentWithVersion(
+  userId: string,
+  input: { title: string; version: Omit<NewVersion, 'documentId'> },
+): Promise<{ document: Document; version: Version }> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx
+      .insert(documents)
+      .values({ userId, title: input.title })
+      .returning();
+    const { id, filename, mime, sizeBytes, storagePath } = input.version;
+    const [version] = await tx
+      .insert(documentVersions)
+      .values({
+        id,
+        documentId: document!.id,
+        userId,
+        versionNo: 1,
+        filename,
+        mime,
+        sizeBytes,
+        storagePath,
+      })
+      .returning();
+    return { document: document!, version: version! };
+  });
+}
 
 /** Renames a document and bumps `updatedAt`; null if not found for this user. */
 export const renameDocument =
@@ -52,6 +113,9 @@ export const setDocumentState =
 
 /**
  * Deletes a document with all its versions, pages and chunks (cascade).
+ * Refused while any of its versions is `pending` or `processing` (including between job
+ * retries), so a delete never races a running job: the route answers 409 `processing`.
+ * Track C adds that outcome to the return type and also removes the versions' queue jobs.
  * @returns the storage paths of its versions, so the caller can delete the stored
  *   files too (delete means gone); null if not found for this user.
  */

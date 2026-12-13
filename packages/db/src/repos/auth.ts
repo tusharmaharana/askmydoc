@@ -1,6 +1,6 @@
+import { and, eq, gt, sql } from 'drizzle-orm';
 import { ownerDb } from '../connection';
-import { notImplemented } from './not-implemented';
-import { users } from '../schema';
+import { sessions, users } from '../schema';
 
 // users and sessions have no RLS (they are read before a user is known), so this
 // file uses the owner connection and is the only code that touches them.
@@ -27,24 +27,56 @@ export interface User {
   avatarUrl: string | null;
 }
 
-/** Creates or updates the user for a GitHub profile, keyed by `githubId`. Track A implements it. */
-export const upsertGithubUser =
-  notImplemented<(profile: Omit<User, 'id'> & { githubId: number }) => Promise<User>>(
-    'upsertGithubUser',
-  );
+const userColumns = {
+  id: users.id,
+  githubId: users.githubId,
+  login: users.login,
+  name: users.name,
+  avatarUrl: users.avatarUrl,
+};
+
+/** Creates or updates the user for a GitHub profile, keyed by `githubId`. */
+export async function upsertGithubUser(
+  profile: Omit<User, 'id'> & { githubId: number },
+): Promise<User> {
+  const { githubId, login, name, avatarUrl } = profile;
+  const [user] = await ownerDb()
+    .insert(users)
+    .values({ githubId, login, name, avatarUrl })
+    .onConflictDoUpdate({ target: users.githubId, set: { login, name, avatarUrl } })
+    .returning(userColumns);
+  return user!;
+}
+
+/** The user with id `userId` (GitHub or fake-auth), or null. */
+export async function getUser(userId: string): Promise<User | null> {
+  const [user] = await ownerDb().select(userColumns).from(users).where(eq(users.id, userId));
+  return user ?? null;
+}
 
 /**
  * Stores a session. `sessionId` is the SHA-256 hex of the cookie's random token, never
- * the token itself, so a database leak can't open sessions. Track A implements it.
+ * the token itself, so a database leak can't open sessions.
  */
-export const createSession =
-  notImplemented<(sessionId: string, userId: string, expiresAt: Date) => Promise<void>>(
-    'createSession',
-  );
+export async function createSession(
+  sessionId: string,
+  userId: string,
+  expiresAt: Date,
+): Promise<void> {
+  await ownerDb().insert(sessions).values({ id: sessionId, userId, expiresAt });
+}
 
-/** The user of an unexpired session (by token hash), or null. Track A implements it. */
-export const getSessionUser =
-  notImplemented<(sessionId: string) => Promise<User | null>>('getSessionUser');
+/** The user of an unexpired session (by token hash), or null. */
+export async function getSessionUser(sessionId: string): Promise<User | null> {
+  const [user] = await ownerDb()
+    .select(userColumns)
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.id, sessionId), gt(sessions.expiresAt, sql`now()`)));
+  return user ?? null;
+}
 
-/** Removes a session (sign-out); an unknown id is a no-op. Track A implements it. */
-export const deleteSession = notImplemented<(sessionId: string) => Promise<void>>('deleteSession');
+/** Removes a session (sign-out); an unknown id is a no-op. */
+export async function deleteSession(sessionId: string): Promise<void> {
+  await ownerDb().delete(sessions).where(eq(sessions.id, sessionId));
+}

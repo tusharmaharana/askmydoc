@@ -10,6 +10,7 @@ import {
   type Embedder,
 } from '@askmydoc/core';
 import type { AppDeps } from './app';
+import type { GithubClient } from './auth/github-client';
 
 export const testEnv = {
   MODEL_PROVIDER: 'qwen-local',
@@ -24,6 +25,18 @@ export function testDeps(embedder: Embedder = new FakeEmbedder(1024)): AppDeps {
     queue: createJobQueue({ inline: true }),
     fileStore: new LocalFileStore(mkdtempSync(join(tmpdir(), 'askmydoc-api-'))),
     fakeAuth: true,
+    github: fakeGithub(),
+    webOrigin: 'http://localhost:3000',
+  };
+}
+
+/** A GithubClient that signs in `octocat` without any network call; override any method. */
+export function fakeGithub(overrides: Partial<GithubClient> = {}): GithubClient {
+  return {
+    authorizeUrl: (state) => `https://github.test/authorize?state=${state}`,
+    exchangeCode: () => Promise.resolve('fake-access-token'),
+    getUser: () => Promise.resolve({ githubId: 1, login: 'octocat', name: null, avatarUrl: null }),
+    ...overrides,
   };
 }
 

@@ -1,6 +1,7 @@
 import type { AppConfig, ChatModel, Embedder, FileStore, JobQueue } from '@askmydoc/core';
 import express, { type Express } from 'express';
 import { createAskRouter } from './ask/router';
+import type { GithubClient } from './auth/github-client';
 import { requireUser } from './auth/require-user';
 import { createAuthRouter } from './auth/router';
 import { createDocumentsRouter } from './documents/router';
@@ -25,6 +26,9 @@ export interface AppDeps {
    * `resolveFakeAuth`, which also refuses to start when it isn't allowed.
    */
   fakeAuth: boolean;
+  github: GithubClient;
+  /** Where the browser runs (`WEB_ORIGIN`); every auth redirect and cookie targets it. */
+  webOrigin: string;
 }
 
 // Spec 0 owns this file: tracks fill their routers, so none of them edits it before spec F.

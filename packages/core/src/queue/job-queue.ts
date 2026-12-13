@@ -3,10 +3,14 @@ export type Job = { kind: 'process_version'; userId: string; versionId: string }
 
 export type JobHandler<K extends Job['kind']> = (job: Extract<Job, { kind: K }>) => Promise<void>;
 
-/** In-process background job queue. Jobs live in memory; `resumePending` restores them after a restart. */
+/** Background job queue. `createJobQueue` is the in-process implementation. */
 export interface JobQueue {
-  /** Adds a job; it runs when a slot is free (or at once in inline mode). Never throws for handler failures. */
-  enqueue(job: Job): void;
+  /**
+   * Stores a job to run when a slot is free (or at once in inline mode). Resolves once the job is
+   * stored and rejects if it can't be, so a caller never reports success with no job queued.
+   * Handler failures never reject it; they go to the queue's error reporting.
+   */
+  enqueue(job: Job): Promise<void>;
   /** Sets the handler for one job kind, replacing any earlier one. */
   register<K extends Job['kind']>(kind: K, handler: JobHandler<K>): void;
   /** Resolves once every enqueued job, including ones enqueued meanwhile, has finished. */
@@ -26,6 +30,10 @@ function logError(error: unknown, job: Job): void {
   console.error(`job ${job.kind} for version ${job.versionId} failed:`, error);
 }
 
+/**
+ * In-process queue. Jobs live in memory, so `enqueue` resolves at once;
+ * `resumePending` restores them after a restart.
+ */
 export function createJobQueue(options: JobQueueOptions = {}): JobQueue {
   const { concurrency = 1, inline = false, onError = logError } = options;
   if (!Number.isInteger(concurrency) || concurrency < 1) {
@@ -74,7 +82,7 @@ export function createJobQueue(options: JobQueueOptions = {}): JobQueue {
   }
 
   return {
-    enqueue(job) {
+    async enqueue(job) {
       if (inline) {
         start(job);
         return;
@@ -95,6 +103,7 @@ export function createJobQueue(options: JobQueueOptions = {}): JobQueue {
 /**
  * Re-enqueues a `process_version` job for every version left pending or processing by a restart.
  * `findUnfinished` is `findUnfinishedVersions()` from `packages/db/src/repos/system.ts` at boot.
+ * Each job is stored before the next is added; rejects if one can't be.
  * Returns how many jobs were enqueued.
  */
 export async function resumePending(
@@ -103,7 +112,7 @@ export async function resumePending(
 ): Promise<number> {
   const unfinished = await findUnfinished();
   for (const { userId, versionId } of unfinished) {
-    queue.enqueue({ kind: 'process_version', userId, versionId });
+    await queue.enqueue({ kind: 'process_version', userId, versionId });
   }
   return unfinished.length;
 }

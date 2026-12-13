@@ -55,9 +55,8 @@ describe('route mounting', () => {
   });
 
   it('the auth router is reachable without a user', async () => {
-    const res = await request(createApp(testDeps())).get('/api/auth/me');
-    expect(res.status).toBe(404);
-    expect(ApiError.parse(res.body).error.code).toBe('not_found');
+    const res = await request(createApp(testDeps())).get('/api/auth/github');
+    expect(res.status).toBe(302);
   });
 
   it('an authenticated request to an unknown route is a 404 ApiError', async () => {

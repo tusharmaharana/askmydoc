@@ -9,6 +9,7 @@ export const ErrorCode = z.enum([
   'payload_too_large',
   'unsupported_type',
   'models_unavailable',
+  'queue_unavailable',
   'internal',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;

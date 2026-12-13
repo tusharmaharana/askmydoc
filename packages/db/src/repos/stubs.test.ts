@@ -2,26 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as db from '../index';
 
 const stubs = {
-  documents: [
-    'listDocuments',
-    'getDocument',
-    'createDocument',
-    'renameDocument',
-    'setDocumentState',
-    'deleteDocument',
-  ],
-  versions: [
-    'createVersion',
-    'getVersion',
-    'listVersions',
-    'getVersionPages',
-    'setVersionStatus',
-    'activateVersion',
-    'deleteVersion',
-  ],
-  'chunks-write': ['savePages', 'saveChunks'],
-  search: ['searchChunks'],
-  auth: ['upsertGithubUser', 'createSession', 'getSessionUser', 'deleteSession'],
+  documents: ['getDocument', 'renameDocument', 'setDocumentState', 'deleteDocument'],
+  versions: ['listVersions', 'getVersionPages', 'deleteVersion'],
 };
 
 describe('repo signature stubs', () => {

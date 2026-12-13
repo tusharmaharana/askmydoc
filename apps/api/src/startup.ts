@@ -23,6 +23,18 @@ export function resolveHost(env: NodeJS.ProcessEnv): string {
   return env.API_HOST?.trim() || DEFAULT_HOST;
 }
 
+const DEFAULT_WEB_ORIGIN = 'http://localhost:3000';
+
+/** The web app's origin: `WEB_ORIGIN`, or the Next.js dev server when unset. */
+export function resolveWebOrigin(env: NodeJS.ProcessEnv): string {
+  const value = env.WEB_ORIGIN?.trim() || DEFAULT_WEB_ORIGIN;
+  const url = URL.parse(value);
+  if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+    throw new StartupError(`WEB_ORIGIN must be an http(s) URL such as ${DEFAULT_WEB_ORIGIN}.`);
+  }
+  return url.origin;
+}
+
 function isLoopback(host: string): boolean {
   const normalized = host.toLowerCase();
   if (normalized === 'localhost' || normalized === '::1') return true;
@@ -56,6 +68,26 @@ function isFakeAuthAllowed(env: NodeJS.ProcessEnv): boolean {
     `AUTH_MODE=fake lets anyone act as any user; it is allowed only with NODE_ENV=development ` +
       `(set by \`npm run dev\`) or test, not ${env.NODE_ENV ? `NODE_ENV=${env.NODE_ENV}` : 'an unset NODE_ENV'}.`,
   );
+}
+
+/** Refuses to start without the GitHub OAuth app's id and secret unless fake auth is on. */
+export function checkGithubEnv(env: NodeJS.ProcessEnv, fakeAuth: boolean): void {
+  if (fakeAuth) return;
+  if (!env.GITHUB_CLIENT_ID?.trim() || !env.GITHUB_CLIENT_SECRET?.trim()) {
+    throw new StartupError(
+      'GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set for GitHub sign-in ' +
+        '(or use AUTH_MODE=fake with NODE_ENV=development).',
+    );
+  }
+}
+
+/** `REDIS_URL`; refuses to start without it, because uploads could not be queued. */
+export function resolveRedisUrl(env: NodeJS.ProcessEnv): string {
+  const url = env.REDIS_URL?.trim();
+  if (!url) {
+    throw new StartupError('REDIS_URL is not set; uploads are queued in Redis (see .env.example).');
+  }
+  return url;
 }
 
 /**

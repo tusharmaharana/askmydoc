@@ -1,5 +1,15 @@
+export { createChunker } from './chunker/create-chunker';
+export { SimpleChunker } from './chunker/simple-chunker';
 export { ConfigError, loadConfig, type AppConfig } from './config/env';
 export { PRESET_NAMES, type Preset, type PresetName } from './config/presets';
+export {
+  BullJobQueue,
+  DEFAULT_JOB_TIMEOUT_MS,
+  pingRedis,
+  readJobTimeoutMs,
+  type BullJobQueueOptions,
+  type QueuedJobState,
+} from './queue/bull-job-queue';
 export {
   createJobQueue,
   resumePending,
@@ -8,6 +18,7 @@ export {
   type JobQueue,
   type JobQueueOptions,
 } from './queue/job-queue';
+export { rescanUnfinished, type RescanQueue } from './queue/rescan';
 export type {
   ChatMessage,
   ChatModel,
@@ -24,8 +35,34 @@ export { FakeEmbedder } from './fakes/embedder';
 export { FakeParser } from './fakes/parser';
 export { LocalFileStore } from './files/local-file-store';
 export {
+  answerQuestion,
+  MIN_SCORE,
+  quoteOf,
+  TOP_K,
+  type AnswerDeps,
+  type Passage,
+  type SearchPassages,
+} from './retrieval/answer';
+export {
+  EmptyDocumentError,
+  ParserError,
+  TextParser,
+  UnreadableFileError,
+  UnsupportedTypeError,
+} from './parser/text-parser';
+export {
   createModels,
   ModelError,
   ModelsUnavailableError,
   type ModelClientOptions,
 } from './models/openai-compatible';
+export {
+  markVersionFailedAfterRetries,
+  processVersion,
+  PROCESSING_FAILED,
+  type EmbeddedChunk,
+  type PipelineVersion,
+  type PipelineVersionStatus,
+  type ProcessVersionDeps,
+  type ProcessVersionJob,
+} from './pipeline/process-version';

@@ -9,9 +9,10 @@ Work: GitHub issues are the single source of tasks, bugs and deferred work.
 TypeScript, Node 22 LTS (enforced by `engine-strict`), npm workspaces. Next.js + Tailwind (`apps/web`), Express (`apps/api`), Drizzle + Postgres 16/pgvector (`packages/db`), API contract (`packages/shared`), interfaces/fakes/model client (`packages/core`). Vitest.
 
 ## Commands
-- `npm run dev` — compose up, migrate, start api (http://localhost:4000) + web (http://localhost:3000); needs `.env.local` (copy `.env.example`)
+- `npm run dev` — compose up (Postgres and Redis, waits until both are healthy), migrate, start api (http://localhost:4000) + web (http://localhost:3000); needs `.env.local` (copy `.env.example`)
 - `docker/init/*` runs only on an empty volume, so after changing init scripts or role passwords (or after a failed first init), recover with `docker compose --env-file .env.local down -v && npm run dev` (this deletes local data)
-- Run every `docker compose` command with `--env-file .env.local`: compose takes only the two database passwords from it, and fails without them
+- Run every `docker compose` command with `--env-file .env.local`: compose takes only the three passwords (two database, one Redis) from it, and fails without them
+- Redis holds the upload job queue (AOF on a named volume, so queued jobs survive restarts). `npm test` doesn't need it; `REDIS_URL=... npm test` also runs the `BullJobQueue` tests
 - `npm test` / `npm run typecheck` / `npm run lint`
 - `npm run migrate`, `npm run reembed`
 

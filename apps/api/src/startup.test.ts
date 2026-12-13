@@ -3,7 +3,13 @@ import { closeConnections, getEmbeddingConfig } from '@askmydoc/db';
 import { ownerDb } from '@askmydoc/db/testing';
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
-import { checkStartup, resolveFakeAuth, resolveHost, StartupError } from './startup';
+import {
+  checkStartup,
+  resolveFakeAuth,
+  resolveHost,
+  resolveWebOrigin,
+  StartupError,
+} from './startup';
 import { testEnv } from './test-deps';
 
 afterAll(closeConnections);
@@ -131,5 +137,20 @@ describe('resolveHost', () => {
     expect(resolveHost({})).toBe('127.0.0.1');
     expect(resolveHost({ API_HOST: '  ' })).toBe('127.0.0.1');
     expect(resolveHost({ API_HOST: ' 0.0.0.0 ' })).toBe('0.0.0.0');
+  });
+});
+
+describe('resolveWebOrigin', () => {
+  it('defaults to the Next.js dev origin, never the API port', () => {
+    expect(resolveWebOrigin({})).toBe('http://localhost:3000');
+    expect(resolveWebOrigin({ WEB_ORIGIN: ' ' })).toBe('http://localhost:3000');
+  });
+
+  it('uses WEB_ORIGIN, reduced to its origin', () => {
+    expect(resolveWebOrigin({ WEB_ORIGIN: 'https://docs.example/' })).toBe('https://docs.example');
+  });
+
+  it('refuses a WEB_ORIGIN that is not a URL', () => {
+    expect(() => resolveWebOrigin({ WEB_ORIGIN: 'localhost:3000' })).toThrow(StartupError);
   });
 });
