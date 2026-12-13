@@ -86,6 +86,21 @@ describe('contract schemas', () => {
     expect(schema.safeParse(sample).success).toBe(true);
   });
 
+  it.each(['', '   '])('treats a blank upload title %j as absent', (title) => {
+    expect(CreateDocumentFields.parse({ title })).toEqual({ title: undefined });
+    const withoutTitle: CreateDocumentFields = {};
+    expect(withoutTitle.title ?? 'default.pdf').toBe('default.pdf');
+  });
+
+  it('trims an upload title and still rejects one over 200 characters', () => {
+    expect(CreateDocumentFields.parse({ title: '  Policy ' })).toEqual({ title: 'Policy' });
+    expect(CreateDocumentFields.safeParse({ title: 'x'.repeat(201) }).success).toBe(false);
+  });
+
+  it('still rejects an empty rename', () => {
+    expect(RenameDocumentBody.safeParse({ title: '' }).success).toBe(false);
+  });
+
   it('rejects an empty question', () => {
     expect(AskBody.safeParse({ question: '' }).success).toBe(false);
   });

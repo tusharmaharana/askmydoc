@@ -95,8 +95,16 @@ export type DocumentDetail = z.infer<typeof DocumentDetail>;
 
 const Title = z.string().trim().min(1).max(200);
 
-/** Non-file multipart fields of `POST /api/documents`; the title defaults to the filename. */
-export const CreateDocumentFields = z.object({ title: Title.optional() });
+/**
+ * Non-file multipart fields of `POST /api/documents`; the title defaults to the filename.
+ * A blank title counts as absent, because HTML and multipart forms send `''` for an empty field.
+ */
+export const CreateDocumentFields = z.object({
+  title: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    Title.optional(),
+  ),
+});
 export type CreateDocumentFields = z.infer<typeof CreateDocumentFields>;
 
 /** `PATCH /api/documents/:id` body to rename. */
