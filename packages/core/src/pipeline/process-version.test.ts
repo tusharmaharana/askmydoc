@@ -3,7 +3,7 @@ import { createChunker } from '../chunker/create-chunker';
 import { FakeEmbedder } from '../fakes/embedder';
 import type { Embedder, FileStore } from '../interfaces';
 import { ModelError, ModelsUnavailableError } from '../models/openai-compatible';
-import { TextParser } from '../parser/text-parser';
+import { ParserError, TextParser } from '../parser/text-parser';
 import type { Job } from '../queue/job-queue';
 import {
   markVersionFailedAfterRetries,
@@ -63,7 +63,22 @@ function failingEmbedder(error: Error): Embedder {
   return { dim: 4, model: 'failing', embed: () => Promise.reject(error) };
 }
 
+function fsError(code: string): Error {
+  return Object.assign(new Error(`${code}: open '${SECRET}'`), { code });
+}
+
 describe('processVersion', () => {
+  it('tags the generic error with the original SQLSTATE, never its text', async () => {
+    const { run, repos } = setup();
+    const pgError = Object.assign(new Error(`duplicate key: ${SECRET}`), { code: '23505' });
+    repos.saveChunks.mockRejectedValueOnce(
+      Object.assign(new Error(`Failed query: ${SECRET}`), { cause: pgError }),
+    );
+    const thrown = (await run().catch((error: unknown) => error)) as Error & { reason?: string };
+    expect(thrown.reason).toBe('Error 23505');
+    expect(JSON.stringify(thrown, Object.getOwnPropertyNames(thrown))).not.toContain(SECRET);
+  });
+
   it('takes a version from processing to ready and activates it', async () => {
     const { repos, run, deps, files } = setup();
     await run();
@@ -114,10 +129,34 @@ describe('processVersion', () => {
     expect(repos.activateVersion).not.toHaveBeenCalled();
   });
 
-  it.each(['failed', 'ready'] as const)('does not re-run a %s version', async (status) => {
-    const { run, writes } = setup({ stored: version({ status }) });
+  it('does not re-run a failed version', async () => {
+    const { run, writes } = setup({ stored: version({ status: 'failed' }) });
     await run();
     for (const write of writes) expect(write).not.toHaveBeenCalled();
+  });
+
+  it('finishes activation when a run died after marking the version ready', async () => {
+    const { run, repos } = setup();
+    repos.activateVersion.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(run()).rejects.toThrow('processing failed');
+
+    repos.getVersion.mockResolvedValueOnce(version({ status: 'ready' }));
+    repos.setVersionStatus.mockClear();
+    repos.saveChunks.mockClear();
+    await run();
+    expect(repos.activateVersion).toHaveBeenLastCalledWith(USER, DOCUMENT, VERSION);
+    expect(repos.activateVersion).toHaveBeenCalledTimes(2);
+    expect(repos.setVersionStatus).not.toHaveBeenCalled();
+    expect(repos.saveChunks).not.toHaveBeenCalled();
+  });
+
+  it('re-runs the whole pipeline for a version a crashed run left processing', async () => {
+    const { run, repos } = setup({ stored: version({ status: 'processing' }) });
+    await run();
+    expect(repos.savePages).toHaveBeenCalled();
+    expect(repos.saveChunks).toHaveBeenCalled();
+    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready');
+    expect(repos.activateVersion).toHaveBeenCalledWith(USER, DOCUMENT, VERSION);
   });
 
   it.each([
@@ -128,7 +167,7 @@ describe('processVersion', () => {
     ],
     ['an empty document', { file: Buffer.from('  \n ') }, 'document is empty'],
     ['an unreadable file', { file: Buffer.from([0xff, 0xfe, 0x00]) }, 'could not read file'],
-    ['a missing file', { file: new Error(`ENOENT ${SECRET}`) }, 'could not read file'],
+    ['a missing file', { file: fsError('ENOENT') }, 'could not read file'],
   ])('marks %s failed at once without throwing', async (_, options, message) => {
     const { run, repos } = setup(options);
     await expect(run()).resolves.toBeUndefined();
@@ -138,6 +177,31 @@ describe('processVersion', () => {
     expect(repos.saveChunks).not.toHaveBeenCalled();
     expect(repos.activateVersion).not.toHaveBeenCalled();
   });
+
+  it('stores the fixed message when a parser error carries document text', async () => {
+    const { run, repos, deps } = setup();
+    deps.parser = { parse: () => Promise.reject(new ParserError(`bad line: ${SECRET}`)) };
+    const result = await run().then(
+      () => 'resolved',
+      (error: unknown) => error,
+    );
+    expect(result).toBe('resolved');
+    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'failed', {
+      error: 'could not read file',
+    });
+    expect(JSON.stringify(repos.setVersionStatus.mock.calls)).not.toContain(SECRET);
+  });
+
+  it.each(['EIO', 'EMFILE'])(
+    'retries a %s from the file store instead of failing',
+    async (code) => {
+      const { run, repos } = setup({ file: fsError(code) });
+      const thrown = (await run().catch((error: unknown) => error)) as Error;
+      expect(thrown.message).toBe('processing failed');
+      expect(JSON.stringify(thrown, Object.getOwnPropertyNames(thrown))).not.toContain(SECRET);
+      expect(repos.setVersionStatus.mock.calls).toEqual([[USER, VERSION, 'processing']]);
+    },
+  );
 
   it('throws so the queue retries when the model is unreachable, leaving the version processing', async () => {
     const { run, repos } = setup({
@@ -160,6 +224,7 @@ describe('processVersion', () => {
     expect((thrown as Error).message).toBe('processing failed');
     expect(JSON.stringify(thrown, Object.getOwnPropertyNames(thrown))).not.toContain(SECRET);
     expect((thrown as Error).cause).toBeUndefined();
+    expect((thrown as { reason?: string }).reason).toBe('Error');
 
     await markVersionFailedAfterRetries(deps, job, thrown);
     for (const call of repos.setVersionStatus.mock.calls) {

@@ -71,7 +71,8 @@ const MODEL_UNAVAILABLE = 'model unavailable';
  * A permanent file problem marks the version failed and returns. An unreachable model
  * throws {@link ModelsUnavailableError} so the queue retries; any other error is rethrown
  * as a generic `Error('processing failed')`, because database errors carry their query
- * parameters, i.e. the document's text, in their message.
+ * parameters, i.e. the document's text, in their message. Its `reason` holds only the
+ * original's class name and error code, for diagnosis.
  */
 export async function processVersion(
   deps: ProcessVersionDeps,
@@ -82,9 +83,21 @@ export async function processVersion(
   } catch (error) {
     if (error instanceof ModelsUnavailableError) throw error;
     // No cause on purpose: the original's message may hold document text, and the queue logs it.
-    // eslint-disable-next-line preserve-caught-error
-    throw new Error(PROCESSING_FAILED);
+    throw Object.assign(new Error(PROCESSING_FAILED), { reason: diagnosticTag(error) });
   }
+}
+
+// Only the class name and an error code (SQLSTATE or errno), both fixed by code, never by
+// the document: enough to tell a database fault from a disk fault in the logs.
+function diagnosticTag(error: unknown): string {
+  const name = error instanceof Error ? error.constructor.name : typeof error;
+  const code = errorCode(error) ?? errorCode(error instanceof Error ? error.cause : undefined);
+  return code ? `${name} ${code}` : name;
+}
+
+function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{2,16}$/.test(code) ? code : undefined;
 }
 
 /**
@@ -102,8 +115,13 @@ export async function markVersionFailedAfterRetries(
 
 async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersionJob) {
   const version = await deps.getVersion(userId, versionId);
-  // A failed version is not re-run (the user re-uploads); a ready one has nothing left to do.
-  if (!version || version.status === 'failed' || version.status === 'ready') return;
+  // A failed version is not re-run (the user re-uploads). A ready one may come from a run
+  // that died before activating it, and nothing else would ever activate it.
+  if (!version || version.status === 'failed') return;
+  if (version.status === 'ready') {
+    await deps.activateVersion(userId, version.documentId, versionId);
+    return;
+  }
   if (!(await deps.setVersionStatus(userId, versionId, 'processing'))) return;
 
   let pages: ParsedPage[];
@@ -132,9 +150,11 @@ async function parse(deps: ProcessVersionDeps, version: PipelineVersion): Promis
   let file: Buffer;
   try {
     file = await deps.files.get(version.storagePath);
-  } catch {
-    // The file is stored before the row exists, so a missing file won't appear on a retry.
-    throw new UnreadableFileError();
+  } catch (error) {
+    // The file is stored before the row exists, so a missing file won't appear on a retry;
+    // other I/O errors (EIO, EMFILE, …) may pass, so they go to the queue's retries.
+    if (errorCode(error) === 'ENOENT') throw new UnreadableFileError();
+    throw error;
   }
   return deps.parser.parse(file, version.mime, version.filename);
 }
