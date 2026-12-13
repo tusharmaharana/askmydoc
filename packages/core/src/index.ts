@@ -7,6 +7,7 @@ export {
   DEFAULT_JOB_TIMEOUT_MS,
   readJobTimeoutMs,
   type BullJobQueueOptions,
+  type QueuedJobState,
 } from './queue/bull-job-queue';
 export {
   createJobQueue,

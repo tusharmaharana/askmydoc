@@ -1,4 +1,4 @@
-import { Queue, Worker, type Job as StoredJob, type JobState } from 'bullmq';
+import { Queue, UnrecoverableError, Worker, type Job as StoredJob } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ConfigError } from '../config/env';
 import type { Job, JobHandler, JobQueue } from './job-queue';
@@ -13,6 +13,9 @@ const READY_WAIT_MS = 2000;
 /** The only fields stored in Redis for a job; the job kind is stored as the BullMQ job name. */
 type StoredData = { userId: string; versionId: string };
 
+/** Where a version's job is in the queue; `waiting` includes BullMQ's prioritized jobs. */
+export type QueuedJobState = 'waiting' | 'delayed' | 'active' | 'completed' | 'failed';
+
 // BullMQ stores an error's message as failedReason and its stack in the job, and handler errors
 // can quote document text (isolation rule 3). The worker throws these fixed errors instead and
 // keeps the original only in memory for onError and onFinalFailure.
@@ -22,6 +25,8 @@ class GenericJobError extends Error {
     readonly original: unknown,
   ) {
     super(message);
+    // BullMQ recognises an UnrecoverableError by name, so wrapping must not turn it retryable.
+    if (original instanceof UnrecoverableError) this.name = 'UnrecoverableError';
   }
 }
 
@@ -85,6 +90,7 @@ export class BullJobQueue implements JobQueue {
   private workerConnection: Redis | undefined;
   private worker: Worker<StoredData> | undefined;
   private readonly jobTimeoutMs: number;
+  private readonly pendingHooks = new Set<Promise<void>>();
 
   constructor(private readonly options: BullJobQueueOptions) {
     this.jobTimeoutMs = options.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS;
@@ -130,25 +136,45 @@ export class BullJobQueue implements JobQueue {
       lockDuration: this.jobTimeoutMs,
     });
     this.worker.on('failed', (stored, error) => {
-      if (stored) void this.reportFailure(stored, error);
+      if (!stored) return;
+      const hook = this.reportFailure(stored, error);
+      this.pendingHooks.add(hook);
+      void hook.finally(() => this.pendingHooks.delete(hook));
     });
     this.worker.on('error', (error) => console.error('job worker error:', error));
     await this.worker.waitUntilReady();
   }
 
-  /** Resolves when the queue has no waiting, delayed or active jobs. */
+  /**
+   * Resolves when the queue has no waiting, delayed or active jobs and every `onFinalFailure`
+   * hook has finished.
+   */
   async drain(): Promise<void> {
-    for (;;) {
+    let idleChecks = 0;
+    // The worker emits `failed` only after its own Redis reply arrives, which can come after
+    // this connection already sees no active job; an idle second check covers that gap.
+    while (idleChecks < 2) {
+      await Promise.all(this.pendingHooks);
       const counts = await this.queue.getJobCounts('waiting', 'prioritized', 'delayed', 'active');
-      if (Object.values(counts).every((count) => count === 0)) return;
-      await new Promise((resolve) => setTimeout(resolve, DRAIN_POLL_MS));
+      const idle =
+        this.pendingHooks.size === 0 && Object.values(counts).every((count) => count === 0);
+      idleChecks = idle ? idleChecks + 1 : 0;
+      if (idleChecks < 2) await new Promise((resolve) => setTimeout(resolve, DRAIN_POLL_MS));
     }
   }
 
   /** The state of the version's job, or `undefined` if BullMQ has none. Used by the boot rescan. */
-  async getJobState(versionId: string): Promise<JobState | undefined> {
+  async getJobState(versionId: string): Promise<QueuedJobState | undefined> {
     const state = await this.queue.getJobState(versionId);
-    return state === 'unknown' ? undefined : state;
+    switch (state) {
+      case 'unknown':
+        return undefined;
+      case 'prioritized':
+      case 'waiting-children':
+        return 'waiting';
+      default:
+        return state;
+    }
   }
 
   /** Removes the version's job only if it has failed, so the rescan can enqueue it again. */
@@ -157,14 +183,20 @@ export class BullJobQueue implements JobQueue {
     return (await this.queue.remove(versionId)) === 1;
   }
 
-  /** Removes any job for the version, so a deleted version leaves nothing in Redis. */
-  async removeVersionJobs(versionId: string): Promise<void> {
-    await this.queue.remove(versionId);
+  /**
+   * Removes any job for the version, so a deleted version leaves nothing in Redis.
+   * Returns whether one was removed: false when there was none or it is active, since BullMQ
+   * won't remove a locked job.
+   */
+  async removeVersionJobs(versionId: string): Promise<boolean> {
+    if ((await this.getJobState(versionId)) === undefined) return false;
+    return (await this.queue.remove(versionId)) === 1;
   }
 
-  /** Stops the worker after its current job and closes the Redis connections. */
+  /** Stops the worker after its current job, waits for failure hooks and closes the connections. */
   async close(): Promise<void> {
     await this.worker?.close();
+    await Promise.all(this.pendingHooks);
     await this.queue.close();
     for (const connection of [this.workerConnection, this.queueConnection]) {
       if (connection && connection.status !== 'end') connection.disconnect();
@@ -222,7 +254,9 @@ export class BullJobQueue implements JobQueue {
     const original = error instanceof GenericJobError ? error.original : error;
     try {
       (this.options.onError ?? logError)(original, job);
-      if (stored.attemptsMade >= (stored.opts.attempts ?? 1)) {
+      // finishedOn is set only once the job has really moved to failed, which also covers an
+      // UnrecoverableError failing it before its last attempt.
+      if (typeof stored.finishedOn === 'number') {
         await this.options.onFinalFailure?.(job, original);
       }
     } catch (hookError) {

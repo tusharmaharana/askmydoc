@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Queue } from 'bullmq';
+import { Queue, UnrecoverableError } from 'bullmq';
 import { Redis } from 'ioredis';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ConfigError } from '../config/env';
 import {
   BullJobQueue,
@@ -9,6 +9,7 @@ import {
   FAILED_JOB_RETENTION_SECONDS,
   readJobTimeoutMs,
   type BullJobQueueOptions,
+  type QueuedJobState,
 } from './bull-job-queue';
 import type { Job } from './job-queue';
 
@@ -216,7 +217,6 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
 
     await queue.enqueue(job('v1', 'alice'));
     await queue.drain();
-    await vi.waitFor(() => expect(onFinalFailure).toHaveBeenCalled());
 
     expect(handler).toHaveBeenCalledTimes(3);
     expect(onFinalFailure).toHaveBeenCalledTimes(1);
@@ -250,8 +250,8 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
 
     await queue.enqueue(job('v1'));
     await queue.drain();
-    await vi.waitFor(() => expect(onFinalFailure).toHaveBeenCalled());
 
+    expect(onFinalFailure).toHaveBeenCalledTimes(1);
     expect((await stored.getJob('v1'))?.failedReason).toBe('job timed out');
   });
 
@@ -263,12 +263,79 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
     await queue.enqueue(job('v1'));
     await queue.drain();
 
-    await vi.waitFor(() => expect(onFinalFailure).toHaveBeenCalledTimes(1));
+    expect(onFinalFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a final failure when BullMQ fails a job before its last attempt', async () => {
+    const onFinalFailure = vi.fn();
+    const { queue, stored } = create({ onFinalFailure });
+    const failure = new UnrecoverableError(documentText);
+    const handler = vi.fn(async () => {
+      throw failure;
+    });
+    queue.register('process_version', handler);
+    await queue.start();
+
+    await queue.enqueue(job('v1', 'alice'));
+    await queue.drain();
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(onFinalFailure).toHaveBeenCalledTimes(1);
+    expect(onFinalFailure).toHaveBeenCalledWith(job('v1', 'alice'), failure);
+    const failed = await stored.getJob('v1');
+    expect(failed?.failedReason).toBe('job failed');
+    expect(JSON.stringify(failed?.toJSON())).not.toContain('SECRET');
+  });
+
+  it('waits in drain for a slow onFinalFailure hook', async () => {
+    let marked = false;
+    const { queue } = create({
+      onFinalFailure: async () => {
+        await sleep(200);
+        marked = true;
+      },
+    });
+    queue.register('process_version', async () => {
+      throw new UnrecoverableError('model unreachable');
+    });
+    await queue.start();
+
+    await queue.enqueue(job('v1'));
+    await queue.drain();
+
+    expect(marked).toBe(true);
+  });
+
+  it('waits in close for a slow onFinalFailure hook', async () => {
+    let marked = false;
+    let failedOnce!: () => void;
+    const failed = new Promise<void>((resolve) => (failedOnce = resolve));
+    const { queue } = create({
+      onFinalFailure: async () => {
+        failedOnce();
+        await sleep(200);
+        marked = true;
+      },
+    });
+    queue.register('process_version', async () => {
+      throw new UnrecoverableError('model unreachable');
+    });
+    await queue.start();
+    await queue.enqueue(job('v1'));
+    await failed;
+
+    await queue.close();
+
+    expect(marked).toBe(true);
   });
 
   describe('rescan and delete helpers', () => {
     it('reports a job state by version id, or undefined when there is none', async () => {
       const { queue } = create();
+      expectTypeOf(queue.getJobState).returns.resolves.toEqualTypeOf<QueuedJobState | undefined>();
+      expectTypeOf<QueuedJobState>().toEqualTypeOf<
+        'waiting' | 'delayed' | 'active' | 'completed' | 'failed'
+      >();
 
       expect(await queue.getJobState('v1')).toBeUndefined();
       await queue.enqueue(job('v1'));
@@ -316,9 +383,9 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
       const idle = create({ queueName: stored.name }).queue;
       await idle.enqueue(job('waiting'));
 
-      await idle.removeVersionJobs('failing');
-      await idle.removeVersionJobs('waiting');
-      await idle.removeVersionJobs('missing');
+      expect(await idle.removeVersionJobs('failing')).toBe(true);
+      expect(await idle.removeVersionJobs('waiting')).toBe(true);
+      expect(await idle.removeVersionJobs('missing')).toBe(false);
 
       expect(await idle.getJobState('failing')).toBeUndefined();
       expect(await idle.getJobState('waiting')).toBeUndefined();
