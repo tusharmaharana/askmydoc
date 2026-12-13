@@ -37,3 +37,15 @@ The `npm run reembed` script passed `FakeChunker` (one chunk per page) because n
 ## A "no connection stays open" test that could not fail (#54)
 
 The startup-refusal tests checked that no database connection was left by counting `pg_stat_activity` backends through `ownerDb()` from `@askmydoc/db/testing`, excluding `pg_backend_pid()`. That is the same owner pool the server uses, so when the server's pool was left open the query ran on it and excluded its own backend: deleting `closeConnections()` from `startServer`'s refusal path still passed. Caught by the task review. Fixed by counting from an independent one-off `postgres(DATABASE_URL_OWNER, { max: 1 })` client, shown to fail with the cleanup removed (expected 0, received 1), plus a case pinning the GitHub env check before the database check.
+
+## TextParser decoded invalid text leniently (#47)
+
+The first `TextParser` decoded uploads with a lenient UTF-8 decoder, so invalid UTF-8 (a binary file, or UTF-16) became replacement characters and was indexed as garbage, and NUL bytes passed through until Postgres rejected them later as a retryable error, instead of either failing for good at parse time. Caught by the task review. Fixed in 46732fc: fatal decoding plus a NUL check that throw `UnreadableFileError`, a permanent parser error.
+
+## A `ready` version skipped on re-run was never activated (#53)
+
+`processVersion` returned early for a version already `ready`, so if the worker crashed between marking it ready and activating it, the retry skipped it and the version stayed ready but never active. Caught by the task review. Fixed in a92f31a: a re-run of a `ready` version still activates it.
+
+## Web API client written before its tests (#58)
+
+The web `api.ts` client was written before its tests, breaking test-first, so its first test run could not show a real RED. Self-reported by the implementer, who moved the file aside, ran the tests to see them fail, then restored it to get GREEN.
