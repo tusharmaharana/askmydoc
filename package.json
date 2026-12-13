@@ -1,0 +1,32 @@
+{
+  "name": "askmydoc",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "dev": "docker compose --env-file .env.local up -d --wait && npm run migrate && NODE_ENV=development concurrently --kill-others --names api,web --prefix-colors blue,magenta \"npm run start -w @askmydoc/api\" \"npm run dev -w @askmydoc/web\"",
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "migrate": "npm run migrate -w @askmydoc/db",
+    "reembed": "npm run reembed -w @askmydoc/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.19.0",
+    "concurrently": "10.0.7",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,35 @@
+# AI notes
+
+AI mistakes that were caught: what was wrong, how it was caught, what fixed it.
+
+## zsh loop assumed 0-based arrays
+
+While creating the GitHub issues for spec 0, a zsh loop assumed 0-based arrays (zsh arrays are 1-based), so every issue got the next issue's body. Caught by listing each issue's title against the first line of its body. Fixed by re-applying the correct bodies.
+
+## Spec review: a cascade that deleted documents, and `''::uuid` on pooled connections
+
+The first draft of the foundation spec cascaded `documents.active_version_id`, so deleting a document's active version would have deleted the document with it, and the RLS policy cast `current_setting('app.user_id')::uuid` directly. After a `set local` transaction a pooled connection reads that setting as `''`, and `''::uuid` throws instead of returning no rows. Caught by a review of the spec before any code was written (it also found cross-user foreign keys, missing grants for `app_user` and two writers of `embedding_config`). Fixed in the spec (7171e75): `on delete set null (active_version_id)` on a composite foreign key, and a `nullif(…, '')::uuid` policy; `rls.test.ts` pins both, forcing connection reuse by backend pid.
+
+## Lint rule for the privacy rule was bypassable (#10)
+
+The first lint rule only matched `import … from '@askmydoc/db/schema'`. A dynamic `import()`, a deep `@askmydoc/db/src/schema` path, a relative `../../packages/db/src/schema` path or the `.ts` extension all got past it, and every file under `__fixtures__` was ignored repo-wide. Caught by the review of the scaffold commits. Fixed in #13 (ea08f6d): an `exports` map on `packages/db`, glob groups plus `no-restricted-syntax` selectors for dynamic imports, the ignore narrowed to the one fixture file, and `lint-rules.test.ts` running 14 bypass forms through ESLint.
+
+## Dev database URL and API keys leaked into tests (#11)
+
+The first `packages/db` Vitest config loaded all of `.env.local` with `process.loadEnvFile`, so every test process got the dev `DATABASE_URL`, `DATABASE_URL_OWNER` and model API keys; a test that ran DDL could have run it against the dev database. Caught by the task review. Fixed by reading only the two URLs and rewriting both to `askmydoc_test` in the root config, with a test asserting the database name.
+
+## Per-package Vitest runs skipped the test-database rewrite (#11, round 2)
+
+The round-1 fix put the rewrite only in the root Vitest config, so `cd packages/db && npx vitest run` (or an IDE runner) still saw the shell's dev URLs. Caught by the re-review of round 1. Fixed by a shared `useTestDatabaseEnv()` in `vitest.test-env.ts` called by every config with DB tests, plus a guard (`test-database-guard.ts`) in `setupFiles` that throws unless both URLs point at `askmydoc_test`; `test-isolation.test.ts` pins it for each project.
+
+## `requireUser` placed outside Track A's lane
+
+When the spec and issues were revised, the fake `requireUser` was first placed in a path no track owned, so Track A, which must add the real check, would have had to write outside its lane, and the mount order was unstated. Caught by the review of that docs fix. Fixed by putting it in `apps/api/src/auth/require-user.ts` (Track A owns `auth/**`) and stating the mount order in the spec and #19. The final review later found "Track A replaces this file" could be read as dropping the fake mode that C, D and E tests need; the spec, #19 and the code comment now say A keeps it.
+
+## Absolute `storage_path` in the file store (#16)
+
+`LocalFileStore.put` returned the host-absolute path, and `get`/`delete` string-matched it against the current root, so a stored `storage_path` would break whenever the checkout moved or the data directory changed. Caught by the task review. Fixed by storing `<userId>/<versionId>` relative to the root and rejecting anything that isn't exactly two safe segments (absolute paths, `..`, backslash, `//`, NUL), with tests for each form.
+
+## `FakeChunker` in the production `reembed` script (#20)
+
+The `npm run reembed` script passed `FakeChunker` (one chunk per page) because no real chunker exists yet; once Track B ships one, re-embedding would silently rebuild every user's chunks differently from uploads. Caught by the task review. Tracked as #25 (spec F): wire the pipeline's chunker into `reembed`, so both use the same one; the script's comment says why it is a fake until then.

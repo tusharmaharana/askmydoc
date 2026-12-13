@@ -1,0 +1,31 @@
+export { ConfigError, loadConfig, type AppConfig } from './config/env';
+export { PRESET_NAMES, type Preset, type PresetName } from './config/presets';
+export {
+  createJobQueue,
+  resumePending,
+  type Job,
+  type JobHandler,
+  type JobQueue,
+  type JobQueueOptions,
+} from './queue/job-queue';
+export type {
+  ChatMessage,
+  ChatModel,
+  ChunkDraft,
+  Chunker,
+  DocumentParser,
+  Embedder,
+  FileStore,
+  ParsedPage,
+} from './interfaces';
+export { FakeChatModel, type ChatScript } from './fakes/chat';
+export { FakeChunker } from './fakes/chunker';
+export { FakeEmbedder } from './fakes/embedder';
+export { FakeParser } from './fakes/parser';
+export { LocalFileStore } from './files/local-file-store';
+export {
+  createModels,
+  ModelError,
+  ModelsUnavailableError,
+  type ModelClientOptions,
+} from './models/openai-compatible';

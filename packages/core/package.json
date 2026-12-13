@@ -1,0 +1,10 @@
+{
+  "name": "@askmydoc/core",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "openai": "^7.65.0"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@askmydoc/db",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/test-support.ts"
+  },
+  "scripts": {
+    "migrate": "tsx --env-file=../../.env.local src/migrate.ts",
+    "generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@askmydoc/core": "*",
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^3.4.11"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@askmydoc/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,8 @@
+Bike maintenance log - city bike (blue Gazelle)
+
+2026-02-14  Replaced the rear brake pads. Cost EUR 18.50.
+2026-04-02  Chain cleaned and oiled. Tyre pressure set to 4.5 bar front and rear.
+2026-05-20  Rear tyre puncture repaired near the valve. Cost EUR 12.00.
+2026-08-11  Annual service at Wheel Works: new chain, gears adjusted. Cost EUR 74.90.
+
+Next service due: August 2027.
