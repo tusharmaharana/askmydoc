@@ -54,6 +54,7 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/.next/**',
+      '**/.next-test/**',
       'node_modules/**',
       'packages/core/src/__fixtures__/imports-db-schema.ts',
     ],

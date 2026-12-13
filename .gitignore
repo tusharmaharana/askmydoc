@@ -161,3 +161,7 @@ data/
 .env.local
 node_modules
 build
+# Written by next dev/build; next-env.d.ts differs per build dir.
+next-env.d.ts
+.next-test
+apps/web/AGENTS.md
