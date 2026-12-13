@@ -26,6 +26,7 @@ vi.mock('@askmydoc/db', async (importOriginal) => {
     ...actual,
     createDocumentWithVersion: vi.fn(actual.createDocumentWithVersion),
     listDocuments: vi.fn(actual.listDocuments),
+    setVersionStatus: vi.fn(actual.setVersionStatus),
   };
 });
 
@@ -38,6 +39,7 @@ beforeEach(async () => {
   await truncateUserData();
   vi.mocked(db.createDocumentWithVersion).mockClear();
   vi.mocked(db.listDocuments).mockClear();
+  vi.mocked(db.setVersionStatus).mockClear();
   uploadsRoot = mkdtempSync(join(tmpdir(), 'askmydoc-uploads-'));
 });
 afterEach(async () => {
@@ -242,6 +244,68 @@ describe('POST /api/documents', () => {
     });
     const list = await request(s.server).get('/api/documents').set('x-test-user-id', userId);
     expect(DocumentSummary.array().parse(list.body)).toMatchObject([{ latestStatus: 'failed' }]);
+    expect(db.setVersionStatus).toHaveBeenCalledWith(userId, versionId, 'failed', {
+      error: 'could not queue processing',
+      expectedStatus: 'pending',
+    });
+  });
+
+  it('leaves a version the worker already advanced alone when enqueue rejects after storing the job', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const inner = inlineQueue();
+    // Redis stored the job and the worker ran it, but the reply to the add was lost.
+    const enqueue = vi.fn(async (job: Parameters<JobQueue['enqueue']>[0]) => {
+      await inner.enqueue(job);
+      await inner.drain();
+      throw new Error('connection reset');
+    });
+    const s = await start({ queue: { ...inner, enqueue } });
+    const userId = randomUUID();
+
+    const res = await upload(s, userId, { name: 'bike.txt' });
+
+    expect(res.status).toBe(503);
+    expect(ApiError.parse(res.body).error.code).toBe('queue_unavailable');
+    const [versionId] = storedFiles(userId);
+    expect(await versionRow(versionId!)).toEqual({ status: 'ready', error: null });
+    const list = await request(s.server).get('/api/documents').set('x-test-user-id', userId);
+    expect(DocumentSummary.array().parse(list.body)).toMatchObject([{ latestStatus: 'ready' }]);
+  });
+
+  it('leaves a version the worker is already processing alone when enqueue rejects after storing the job', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const actual = await vi.importActual<typeof import('@askmydoc/db')>('@askmydoc/db');
+    const inner = inlineQueue();
+    // The worker picked the stored job up before the add's reply was lost.
+    const enqueue = vi.fn(async ({ userId, versionId }: Parameters<JobQueue['enqueue']>[0]) => {
+      await actual.setVersionStatus(userId, versionId, 'processing');
+      throw new Error('connection reset');
+    });
+    const s = await start({ queue: { ...inner, enqueue } });
+    const userId = randomUUID();
+
+    const res = await upload(s, userId, { name: 'bike.txt' });
+
+    expect(res.status).toBe(503);
+    expect(ApiError.parse(res.body).error.code).toBe('queue_unavailable');
+    const [versionId] = storedFiles(userId);
+    expect(await versionRow(versionId!)).toEqual({ status: 'processing', error: null });
+  });
+
+  it('still answers 503 queue_unavailable when the failed write throws, leaving the version pending', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const inner = inlineQueue();
+    const enqueue = vi.fn(() => Promise.reject(new Error('redis down')));
+    vi.mocked(db.setVersionStatus).mockRejectedValueOnce(new Error('db down'));
+    const s = await start({ queue: { ...inner, enqueue } });
+    const userId = randomUUID();
+
+    const res = await upload(s, userId, { name: 'bike.txt' });
+
+    expect(res.status).toBe(503);
+    expect(ApiError.parse(res.body).error.code).toBe('queue_unavailable');
+    const [versionId] = storedFiles(userId);
+    expect(await versionRow(versionId!)).toEqual({ status: 'pending', error: null });
   });
 });
 

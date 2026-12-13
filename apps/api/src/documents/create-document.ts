@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { createDocumentWithVersion, setVersionStatus } from '@askmydoc/db';
+import { createDocumentWithVersion } from '@askmydoc/db';
 import { CreateDocumentFields } from '@askmydoc/shared';
 import type { AppDeps } from '../app';
 import { sendError } from '../middleware/error-handler';
 import { toDocumentDetail } from './document-detail';
+import { enqueueVersion } from './enqueue-version';
 import { documentRoute } from './route-errors';
 import { receiveUpload } from './upload';
 
 const TITLE_MAX = 200;
-const QUEUE_FAILED = 'could not queue processing';
 
 // Counted in code points, so a cut never splits a surrogate pair.
 function defaultTitle(filename: string): string {
@@ -44,14 +44,7 @@ export function createDocumentRoute(deps: AppDeps) {
       throw error;
     }
 
-    try {
-      await deps.queue.enqueue({ kind: 'process_version', userId, versionId });
-    } catch (error) {
-      // Not retried here, so no duplicate job; the failed version is visible and deletable.
-      console.error(`could not queue version ${versionId}:`, error);
-      await setVersionStatus(userId, versionId, 'failed', { error: QUEUE_FAILED });
-      return sendError(res, 503, 'queue_unavailable', 'Processing could not be queued; try again');
-    }
+    if (!(await enqueueVersion(deps, res, userId, versionId))) return;
 
     const { document, version } = created;
     res.status(201).json(toDocumentDetail(document, [{ ...version, isActive: false }]));
