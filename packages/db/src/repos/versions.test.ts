@@ -1,9 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { markVersionFailedAfterRetries } from '@askmydoc/core';
-import { afterAll, describe, expect, it } from 'vitest';
+import {
+  EmptyDocumentError,
+  FakeEmbedder,
+  FakeParser,
+  LocalFileStore,
+  markVersionFailedAfterRetries,
+  processVersion,
+  type DocumentParser,
+  type ProcessVersionDeps,
+} from '@askmydoc/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
+import { saveChunks, savePages } from './chunks-write';
 import { createDocument, createDocumentWithVersion } from './documents';
+import { getEmbeddingConfig } from './system';
 import {
   activateVersion,
   createVersion,
@@ -110,6 +124,14 @@ async function readyVersion(userId: string, versionId: string) {
   await setVersionStatus(userId, versionId, 'ready');
 }
 
+async function twoReadyVersions(userId: string) {
+  const { document, version: v1 } = await documentWithVersion(userId);
+  const v2 = (await createVersion(userId, upload(document.id)))!;
+  await readyVersion(userId, v1.id);
+  await readyVersion(userId, v2.id);
+  return { document, v1: v1.id, v2: v2.id };
+}
+
 const STATUSES: VersionStatus[] = ['pending', 'processing', 'ready', 'failed'];
 const ALLOWED = new Set([
   'pending>processing',
@@ -167,9 +189,9 @@ describe('setVersionStatus', () => {
     const userId = await newUser();
     const { version } = await versionIn(userId, 'pending');
 
-    expect(
-      await setVersionStatus(userId, version.id, 'ready', { expectedStatus: 'pending' }),
-    ).toBe(false);
+    expect(await setVersionStatus(userId, version.id, 'ready', { expectedStatus: 'pending' })).toBe(
+      false,
+    );
     expect(await getVersion(userId, version.id)).toEqual(version);
   });
 
@@ -198,7 +220,11 @@ describe('setVersionStatus', () => {
 });
 
 describe('markVersionFailedAfterRetries with the real setVersionStatus', () => {
-  const job = (userId: string, versionId: string) => ({ kind: 'process_version' as const, userId, versionId });
+  const job = (userId: string, versionId: string) => ({
+    kind: 'process_version' as const,
+    userId,
+    versionId,
+  });
 
   it('is a no-op on a version a timed-out run already made ready (#65)', async () => {
     const userId = await newUser();
@@ -229,15 +255,49 @@ describe('activateVersion', () => {
     expect(await activeVersionId(document.id)).toBe(version.id);
   });
 
-  it('refuses a version that is not ready', async () => {
+  it.each(['pending', 'processing', 'failed'] as const)('refuses a %s version', async (status) => {
     const userId = await newUser();
-    const { document, version } = await documentWithVersion(userId);
+    const { document, version } = await versionIn(userId, status);
 
-    for (const status of ['pending', 'processing', 'failed'] as const) {
-      await setVersionStatus(userId, version.id, status);
-      expect(await activateVersion(userId, document.id, version.id)).toBe(false);
-    }
+    expect(await activateVersion(userId, document.id, version.id)).toBe(false);
     expect(await activeVersionId(document.id)).toBeNull();
+  });
+
+  it('replaces an active version with a higher-numbered ready one', async () => {
+    const userId = await newUser();
+    const { document, v1, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v1);
+
+    expect(await activateVersion(userId, document.id, v2)).toBe(true);
+    expect(await activeVersionId(document.id)).toBe(v2);
+  });
+
+  it('refuses a lower-numbered version while a newer one is active (R3)', async () => {
+    const userId = await newUser();
+    const { document, v1, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v2);
+    const [before] = await ownerDb().execute<{ updated_at: string }>(
+      sql`select updated_at::text from documents where id = ${document.id}`,
+    );
+
+    expect(await activateVersion(userId, document.id, v1)).toBe(false);
+    expect(await activeVersionId(document.id)).toBe(v2);
+    const [after] = await ownerDb().execute<{ updated_at: string }>(
+      sql`select updated_at::text from documents where id = ${document.id}`,
+    );
+    expect(after!.updated_at).toBe(before!.updated_at);
+  });
+
+  it('lets the higher version win when two activations race', async () => {
+    const userId = await newUser();
+    const { document, v1, v2 } = await twoReadyVersions(userId);
+
+    await Promise.all([
+      activateVersion(userId, document.id, v2),
+      activateVersion(userId, document.id, v1),
+    ]);
+
+    expect(await activeVersionId(document.id)).toBe(v2);
   });
 
   it('refuses a version of another document', async () => {
@@ -302,5 +362,108 @@ describe('listVersions', () => {
 
     expect(await listVersions(bob, document.id)).toEqual([]);
     expect(await listVersions(alice, randomUUID())).toEqual([]);
+  });
+});
+
+describe('processVersion with the real repos: highest version number wins (#67)', () => {
+  const files = new LocalFileStore(mkdtempSync(join(tmpdir(), 'askmydoc-versions-')));
+  let dim: number;
+
+  beforeAll(async () => {
+    dim = (await getEmbeddingConfig())!.dim;
+  });
+
+  function deps(parser: DocumentParser = new FakeParser([{ page: 1, markdown: 'notes' }])) {
+    return {
+      getVersion,
+      setVersionStatus,
+      savePages,
+      saveChunks,
+      activateVersion,
+      parser,
+      embedder: new FakeEmbedder(dim),
+      files,
+    } satisfies ProcessVersionDeps;
+  }
+
+  const run = (userId: string, versionId: string, parser?: DocumentParser) =>
+    processVersion(deps(parser), { kind: 'process_version', userId, versionId });
+
+  async function storedUpload(userId: string, documentId = '') {
+    const input = upload(documentId);
+    return { ...input, storagePath: await files.put(userId, input.id, Buffer.from('notes')) };
+  }
+
+  async function documentWithTwoVersions(userId: string) {
+    const { document, version: v1 } = await createDocumentWithVersion(userId, {
+      title: 'Doc',
+      version: await storedUpload(userId),
+    });
+    const v2 = (await createVersion(userId, await storedUpload(userId, document.id)))!;
+    return { documentId: document.id, v1: v1.id, v2: v2.id };
+  }
+
+  it('activates the first version of a document with no active version', async () => {
+    const userId = await newUser();
+    const { documentId, v1 } = await documentWithTwoVersions(userId);
+
+    await run(userId, v1);
+
+    expect(await activeVersionId(documentId)).toBe(v1);
+  });
+
+  it('keeps the newer version active when an older one finishes after it', async () => {
+    const userId = await newUser();
+    const { documentId, v1, v2 } = await documentWithTwoVersions(userId);
+
+    await run(userId, v2);
+    await run(userId, v1);
+
+    expect(await getVersion(userId, v1)).toMatchObject({ status: 'ready' });
+    expect(await activeVersionId(documentId)).toBe(v2);
+  });
+
+  it('lets a redelivered job for a newer ready version take over from an older active one', async () => {
+    const userId = await newUser();
+    const { documentId, v1, v2 } = await documentWithTwoVersions(userId);
+    await run(userId, v1);
+    await readyVersion(userId, v2);
+
+    await run(userId, v2);
+
+    expect(await activeVersionId(documentId)).toBe(v2);
+  });
+
+  it('leaves a newer active version alone on a redelivered job for an older ready version', async () => {
+    const userId = await newUser();
+    const { documentId, v1, v2 } = await documentWithTwoVersions(userId);
+    await readyVersion(userId, v1);
+    await run(userId, v2);
+
+    await expect(run(userId, v1)).resolves.toBeUndefined();
+
+    expect(await activeVersionId(documentId)).toBe(v2);
+  });
+
+  it('activates a redelivered ready version when the document has no active version', async () => {
+    const userId = await newUser();
+    const { documentId, v1 } = await documentWithTwoVersions(userId);
+    await readyVersion(userId, v1);
+
+    await run(userId, v1);
+
+    expect(await activeVersionId(documentId)).toBe(v1);
+  });
+
+  it('keeps the previous version active when a new version fails', async () => {
+    const userId = await newUser();
+    const { documentId, v1, v2 } = await documentWithTwoVersions(userId);
+    await run(userId, v1);
+    const failingParser: DocumentParser = { parse: () => Promise.reject(new EmptyDocumentError()) };
+
+    await run(userId, v2, failingParser);
+
+    expect(await getVersion(userId, v2)).toMatchObject({ status: 'failed' });
+    expect(await activeVersionId(documentId)).toBe(v1);
   });
 });

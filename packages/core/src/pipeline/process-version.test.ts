@@ -150,6 +150,25 @@ describe('processVersion', () => {
     expect(repos.saveChunks).not.toHaveBeenCalled();
   });
 
+  it.each(['pending', 'ready'] as const)(
+    'stops without error when another version won activation (%s version)',
+    async (status) => {
+      const { run, repos } = setup({ stored: version({ status }) });
+      repos.activateVersion.mockResolvedValue(false);
+
+      await expect(run()).resolves.toBeUndefined();
+
+      expect(repos.activateVersion).toHaveBeenCalledOnce();
+      expect(repos.activateVersion).toHaveBeenCalledWith(USER, DOCUMENT, VERSION);
+      expect(repos.setVersionStatus).not.toHaveBeenCalledWith(
+        USER,
+        VERSION,
+        'failed',
+        expect.anything(),
+      );
+    },
+  );
+
   it('re-runs the whole pipeline for a version a crashed run left processing', async () => {
     const { run, repos } = setup({ stored: version({ status: 'processing' }) });
     await run();

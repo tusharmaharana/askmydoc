@@ -1,5 +1,5 @@
 import type { ParsedPage } from '@askmydoc/core';
-import { and, desc, eq, exists, inArray, max, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { documents, documentVersions } from '../schema';
 import { withUser } from '../with-user';
 import { notImplemented } from './not-implemented';
@@ -154,9 +154,12 @@ export async function setVersionStatus(
 }
 
 /**
- * Makes a `ready` version of the document its active version and bumps `updatedAt`.
- * @returns false if the document or version is not found for this user, the version
- *   belongs to another document, or it is not `ready`.
+ * The pipeline's automatic activation: makes a `ready` version the document's active
+ * version and bumps `updatedAt`, but only if the document has no active version or this
+ * version's `versionNo` is higher than the active one's, so an older upload finishing late
+ * never takes over from a newer one. Opens `withUser(userId, …)` itself.
+ * @returns false, writing nothing, if the document or version is not found for this user,
+ *   the version belongs to another document, it is not `ready`, or it is superseded.
  */
 export async function activateVersion(
   userId: string,
@@ -164,8 +167,15 @@ export async function activateVersion(
   versionId: string,
 ): Promise<boolean> {
   return withUser(userId, async (tx) => {
-    const readyVersion = tx
-      .select({ id: documentVersions.id })
+    // The row lock serializes concurrent activations, so each one sees the other's result.
+    const [document] = await tx
+      .select({ activeVersionId: documents.activeVersionId })
+      .from(documents)
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+      .for('update');
+    if (!document) return false;
+    const [candidate] = await tx
+      .select({ versionNo: documentVersions.versionNo })
       .from(documentVersions)
       .where(
         and(
@@ -175,12 +185,19 @@ export async function activateVersion(
           eq(documentVersions.status, 'ready'),
         ),
       );
-    const updated = await tx
+    if (!candidate) return false;
+    if (document.activeVersionId) {
+      const [active] = await tx
+        .select({ versionNo: documentVersions.versionNo })
+        .from(documentVersions)
+        .where(eq(documentVersions.id, document.activeVersionId));
+      if (active && active.versionNo >= candidate.versionNo) return false;
+    }
+    await tx
       .update(documents)
       .set({ activeVersionId: versionId, updatedAt: new Date() })
-      .where(and(eq(documents.id, documentId), eq(documents.userId, userId), exists(readyVersion)))
-      .returning({ id: documents.id });
-    return updated.length > 0;
+      .where(eq(documents.id, documentId));
+    return true;
   });
 }
 

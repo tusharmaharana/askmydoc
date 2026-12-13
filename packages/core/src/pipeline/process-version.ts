@@ -50,7 +50,11 @@ export interface ProcessVersionDeps {
   savePages(userId: string, versionId: string, pages: ParsedPage[]): Promise<void>;
   /** Replaces the version's chunks; does nothing for a version not found for this user. */
   saveChunks(userId: string, versionId: string, chunks: EmbeddedChunk[]): Promise<void>;
-  /** @returns false unless the version is `ready` and belongs to the user's document. */
+  /**
+   * Activates the version only if the document has no active version or this one's
+   * `versionNo` is higher than the active one's (highest version number wins).
+   * @returns false if not found, not `ready`, or superseded by a newer active version.
+   */
   activateVersion(userId: string, documentId: string, versionId: string): Promise<boolean>;
   parser: DocumentParser;
   embedder: Embedder;
@@ -117,7 +121,8 @@ export async function markVersionFailedAfterRetries(
 async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersionJob) {
   const version = await deps.getVersion(userId, versionId);
   // A failed version is not re-run (the user re-uploads). A ready one may come from a run
-  // that died before activating it, and nothing else would ever activate it.
+  // that died before activating it, and nothing else would ever activate it. A false from
+  // activateVersion means a newer version is active, so the run ends quietly either way.
   if (!version || version.status === 'failed') return;
   if (version.status === 'ready') {
     await deps.activateVersion(userId, version.documentId, versionId);
