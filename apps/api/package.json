@@ -3,5 +3,15 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "main": "src/index.ts"
+  "main": "src/index.ts",
+  "scripts": {
+    "reembed": "tsx --env-file=../../.env.local src/scripts/reembed.ts"
+  },
+  "dependencies": {
+    "@askmydoc/core": "*",
+    "@askmydoc/db": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
+  }
 }
