@@ -55,6 +55,8 @@ describe('privacy rule 1 lint', () => {
   it('allows the package entry point outside packages/db', async () => {
     expect(await privacyErrors(`import { appDb } from '@askmydoc/db';`, outsideDb)).toEqual([]);
     expect(await privacyErrors(`await import('@askmydoc/db');`, outsideDb)).toEqual([]);
+    const testHelpers = `import { truncateUserData } from '@askmydoc/db/testing';`;
+    expect(await privacyErrors(testHelpers, 'apps/api/src/app.test.ts')).toEqual([]);
   });
 
   it('allows the schema inside packages/db', async () => {

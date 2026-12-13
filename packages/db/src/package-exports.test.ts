@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 const require = createRequire(import.meta.url);
 
 describe('@askmydoc/db exports', () => {
-  it('resolves only the package entry point', () => {
+  it('resolves only the package entry point and the test helpers', () => {
     expect(require.resolve('@askmydoc/db')).toMatch(/packages\/db\/src\/index\.ts$/);
+    expect(require.resolve('@askmydoc/db/testing')).toMatch(/packages\/db\/src\/test-support\.ts$/);
     for (const deep of [
       '@askmydoc/db/src/connection.ts',
       '@askmydoc/db/schema',
@@ -25,5 +26,6 @@ describe('@askmydoc/db entry point', () => {
       expect(is(value, PgTable), `${name} is a table`).toBe(false);
     }
     expect(Object.keys(entry)).toEqual(expect.arrayContaining(['withUser', 'ensureUser']));
+    expect(Object.keys(entry)).not.toContain('truncateUserData');
   });
 });

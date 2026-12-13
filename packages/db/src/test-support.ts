@@ -1,3 +1,5 @@
+// Refuses to load (and so to truncate) unless the URLs point at askmydoc_test.
+import './test-database-guard';
 import { sql } from 'drizzle-orm';
 import { ownerDb } from './connection';
 
