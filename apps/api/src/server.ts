@@ -177,8 +177,9 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
       },
     };
   } catch (error) {
-    await bull?.close();
-    await closeConnections();
+    // The refusal's own error is the one to report; a failing cleanup must not replace it.
+    await bull?.close().catch(() => {});
+    await closeConnections().catch(() => {});
     throw error;
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { QueuedJobState } from './bull-job-queue';
 import type { Job } from './job-queue';
 import { rescanUnfinished, type RescanQueue } from './rescan';
@@ -56,6 +56,19 @@ describe('rescanUnfinished', () => {
 
     expect(removed).toEqual(['v1']);
     expect(enqueued).toEqual([{ kind: 'process_version', userId: 'user-of-v1', versionId: 'v1' }]);
+  });
+
+  it('skips and logs a finished job that could not be removed, without adding one', async () => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { queue, enqueued } = fakeQueue({ v1: 'failed' });
+    // As if the job had been retried between the state read and the removal.
+    queue.removeFinishedJob = async () => false;
+
+    expect(await rescanUnfinished(queue, unfinished('v1'))).toBe(0);
+
+    expect(enqueued).toEqual([]);
+    expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining('v1'));
+    consoleWarn.mockRestore();
   });
 
   it.each<QueuedJobState>(['waiting', 'delayed', 'active'])(

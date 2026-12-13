@@ -8,6 +8,7 @@ import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
+import postgres from 'postgres';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logJobFailure, startServer, type StartedServer } from './server';
@@ -30,13 +31,18 @@ function options(env: NodeJS.ProcessEnv, deps = testDeps()) {
 
 const githubEnv = { GITHUB_CLIENT_ID: 'client-id', GITHUB_CLIENT_SECRET: 'client-secret' };
 
-// Backends of this database other than the one running the query: the server's pools must be gone.
-async function otherDatabaseConnections(): Promise<number> {
-  const [row] = await ownerDb().execute<{ n: number }>(sql`
-    select count(*)::int as n from pg_stat_activity
-    where datname = current_database() and pid <> pg_backend_pid()
-      and backend_type = 'client backend'`);
-  return row!.n;
+// Counted from a client of its own: ownerDb() would reuse the very pool under test and hide it.
+async function openDatabaseConnections(): Promise<number> {
+  const probe = postgres(process.env.DATABASE_URL_OWNER as string, { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await probe<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity
+      where datname = current_database() and pid <> pg_backend_pid()
+        and backend_type = 'client backend'`;
+    return row!.n;
+  } finally {
+    await probe.end();
+  }
 }
 
 // Accepts connections and never answers, like a Redis that hangs; counts the sockets still open.
@@ -185,9 +191,16 @@ describe('startServer', () => {
       await expect(startServer(options(env))).rejects.toThrow(
         /GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET/,
       );
-      expect(await otherDatabaseConnections()).toBe(0);
+      await expect.poll(openDatabaseConnections).toBe(0);
     },
   );
+
+  it('checks the GitHub env before the database', async () => {
+    const env = { MODEL_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test', NODE_ENV: 'production' };
+    await expect(startServer(options(env))).rejects.toThrow(
+      /GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET/,
+    );
+  });
 
   it('refuses to start without REDIS_URL when no queue is given', async () => {
     await expect(startServer(withoutQueue({ ...testEnv, REDIS_URL: '' }))).rejects.toThrow(
@@ -202,7 +215,7 @@ describe('startServer', () => {
         /Redis is not reachable/,
       );
       await vi.waitFor(() => expect(redis.openSockets()).toBe(0));
-      await expect.poll(otherDatabaseConnections).toBe(0);
+      await expect.poll(openDatabaseConnections).toBe(0);
     } finally {
       redis.stop();
     }

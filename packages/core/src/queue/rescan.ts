@@ -23,10 +23,21 @@ export async function rescanUnfinished(
   findUnfinished: () => Promise<{ userId: string; versionId: string }[]>,
 ): Promise<number> {
   let added = 0;
+  // The state read and the action that follows are not atomic: the worker is already running,
+  // so a job may change state in between. A removal that finds nothing to remove is skipped
+  // rather than forced. If a job is added for a version whose run just finished, it is
+  // harmless: processVersion re-reads the version's status and does nothing for a failed one
+  // (a ready one only re-activates).
   for (const { userId, versionId } of await findUnfinished()) {
     const state = await queue.getJobState(versionId);
-    if (state === 'failed' || state === 'completed') await queue.removeFinishedJob(versionId);
-    else if (state !== undefined) continue;
+    if (state === 'failed' || state === 'completed') {
+      if (!(await queue.removeFinishedJob(versionId))) {
+        console.warn(`boot rescan: could not replace the finished job of version ${versionId}`);
+        continue;
+      }
+    } else if (state !== undefined) {
+      continue;
+    }
     await queue.enqueue({ kind: 'process_version', userId, versionId });
     added += 1;
   }

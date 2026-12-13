@@ -33,3 +33,7 @@ When the spec and issues were revised, the fake `requireUser` was first placed i
 ## `FakeChunker` in the production `reembed` script (#20)
 
 The `npm run reembed` script passed `FakeChunker` (one chunk per page) because no real chunker exists yet; once Track B ships one, re-embedding would silently rebuild every user's chunks differently from uploads. Caught by the task review. Tracked as #25 (spec F): wire the pipeline's chunker into `reembed`, so both use the same one; the script's comment says why it is a fake until then.
+
+## A "no connection stays open" test that could not fail (#54)
+
+The startup-refusal tests checked that no database connection was left by counting `pg_stat_activity` backends through `ownerDb()` from `@askmydoc/db/testing`, excluding `pg_backend_pid()`. That is the same owner pool the server uses, so when the server's pool was left open the query ran on it and excluded its own backend: deleting `closeConnections()` from `startServer`'s refusal path still passed. Caught by the task review. Fixed by counting from an independent one-off `postgres(DATABASE_URL_OWNER, { max: 1 })` client, shown to fail with the cleanup removed (expected 0, received 1), plus a case pinning the GitHub env check before the database check.
