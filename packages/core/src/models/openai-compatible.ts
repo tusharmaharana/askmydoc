@@ -2,7 +2,7 @@ import OpenAI, { APIConnectionError, APIError } from 'openai';
 import type { Preset } from '../config/presets';
 import type { ChatMessage, ChatModel, Embedder } from '../interfaces';
 
-/** The model server answered, but not usefully: a non-retryable error, retries exhausted, or a malformed reply. */
+/** The model server answered, but not usefully: a non-retryable error, retries exhausted, or a malformed reply. The API maps it to `models_unavailable` / 503 too. */
 export class ModelError extends Error {
   override name = 'ModelError';
 }

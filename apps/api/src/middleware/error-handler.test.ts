@@ -1,4 +1,4 @@
-import { ModelsUnavailableError } from '@askmydoc/core';
+import { ModelError, ModelsUnavailableError } from '@askmydoc/core';
 import { ApiError } from '@askmydoc/shared';
 import express from 'express';
 import request from 'supertest';
@@ -60,6 +60,15 @@ describe('errorHandler', () => {
     const res = await request(throwingApp(new ModelsUnavailableError('down'))).get('/boom');
     expect(res.status).toBe(503);
     expect(ApiError.parse(res.body).error.code).toBe('models_unavailable');
+  });
+
+  it('maps ModelError to 503 models_unavailable without leaking its message', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new ModelError('404 model "qwen3:secret" not found');
+    const res = await request(throwingApp(error)).get('/async-boom');
+    expect(res.status).toBe(503);
+    expect(ApiError.parse(res.body).error.code).toBe('models_unavailable');
+    expect(JSON.stringify(res.body)).not.toMatch(/secret/);
   });
 
   it('answers malformed JSON with 400 validation', async () => {

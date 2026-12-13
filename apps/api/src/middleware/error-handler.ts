@@ -1,4 +1,4 @@
-import { ModelsUnavailableError } from '@askmydoc/core';
+import { ModelError, ModelsUnavailableError } from '@askmydoc/core';
 import type { ApiError, ErrorCode } from '@askmydoc/shared';
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 
@@ -41,6 +41,16 @@ function knownError(err: unknown): HttpError | null {
       503,
       'models_unavailable',
       'The model server is unreachable; try again later',
+    );
+  }
+  // A model that isn't pulled, or 5xx after retries: the client can't fix it, and /health
+  // reports models: down for the same condition, so it is a 503 like an unreachable server.
+  if (err instanceof ModelError) {
+    console.error('model error:', err);
+    return new HttpError(
+      503,
+      'models_unavailable',
+      'The model server answered with an error; try again later',
     );
   }
   return bodyParserError(err);
