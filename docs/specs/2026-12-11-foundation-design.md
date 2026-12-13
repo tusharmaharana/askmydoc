@@ -235,6 +235,8 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 
 Spec 0 provides the schema, migrations, `withUser`, the connection setup, `repos/system.ts` and the reembed module `packages/db/src/reembed.ts` (embedder and chunker passed in, so `packages/core` never depends on `packages/db`), and empty repo files with their signatures; each spec implements its own repo files. `repos/auth.ts` is the exception: spec 0 implements the fake-auth user upsert there, and A adds the rest. Spec 0 also owns `apps/api/src/app.ts`, which mounts each track's router (`auth/router.ts`, `documents/router.ts`, `ask/router.ts`); spec 0 creates them empty, so no track edits `app.ts` before F.
 
+A track may add dependencies to the `package.json` of a workspace it writes in; on `package-lock.json` merge conflicts, regenerate the lockfile (`npm install`) rather than resolving by hand.
+
 Each spec on its own branch/worktree; the user merges. Spec 1 may touch any path (it wires the first end-to-end path); the table applies to tracks A–E. Changes to shared packages are requested, not made.
 
 ## Approaches considered
