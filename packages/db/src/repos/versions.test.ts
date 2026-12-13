@@ -3,7 +3,13 @@ import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
 import { createDocument, createDocumentWithVersion } from './documents';
-import { activateVersion, createVersion, getVersion, setVersionStatus } from './versions';
+import {
+  activateVersion,
+  createVersion,
+  getVersion,
+  listVersions,
+  setVersionStatus,
+} from './versions';
 
 // Each test uses fresh random ids instead of truncating, so rows from other test runs
 // against the same database can't collide with these.
@@ -171,5 +177,48 @@ describe('activateVersion', () => {
     expect(await activateVersion(bob, document.id, version.id)).toBe(false);
     expect(await activateVersion(alice, randomUUID(), version.id)).toBe(false);
     expect(await activeVersionId(document.id)).toBeNull();
+  });
+});
+
+describe('listVersions', () => {
+  it('lists the active version first, then the rest newest first', async () => {
+    const userId = await newUser();
+    const { document, version: v1 } = await documentWithVersion(userId);
+    const v2 = await createVersion(userId, upload(document.id));
+    const v3 = await createVersion(userId, upload(document.id));
+    await setVersionStatus(userId, v2!.id, 'ready');
+    await activateVersion(userId, document.id, v2!.id);
+
+    const versions = await listVersions(userId, document.id);
+
+    expect(versions.map((v) => [v.versionNo, v.isActive])).toEqual([
+      [2, true],
+      [3, false],
+      [1, false],
+    ]);
+    expect(versions[0]).toMatchObject({ id: v2!.id, documentId: document.id, userId });
+    expect(versions.map((v) => v.id)).toEqual([v2!.id, v3!.id, v1.id]);
+  });
+
+  it('orders by version number when no version is active', async () => {
+    const userId = await newUser();
+    const { document } = await documentWithVersion(userId);
+    await createVersion(userId, upload(document.id));
+
+    const versions = await listVersions(userId, document.id);
+
+    expect(versions.map((v) => [v.versionNo, v.isActive])).toEqual([
+      [2, false],
+      [1, false],
+    ]);
+  });
+
+  it("returns [] for a missing document or another user's document", async () => {
+    const alice = await newUser();
+    const bob = await newUser();
+    const { document } = await documentWithVersion(alice);
+
+    expect(await listVersions(bob, document.id)).toEqual([]);
+    expect(await listVersions(alice, randomUUID())).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { documents, documentVersions } from '../schema';
 import { withUser } from '../with-user';
@@ -55,9 +55,19 @@ export async function listDocuments(userId: string): Promise<DocumentListItem[]>
   });
 }
 
-/** One of the user's documents, or null if it doesn't exist or belongs to someone else. */
-export const getDocument =
-  notImplemented<(userId: string, documentId: string) => Promise<Document | null>>('getDocument');
+/**
+ * One of the user's documents, or null if it doesn't exist or belongs to someone else.
+ * Opens `withUser(userId, …)` itself.
+ */
+export async function getDocument(userId: string, documentId: string): Promise<Document | null> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx
+      .select()
+      .from(documents)
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+    return document ?? null;
+  });
+}
 
 /** Creates an active document with no versions yet. */
 export async function createDocument(userId: string, title: string): Promise<Document> {
@@ -99,17 +109,30 @@ export async function createDocumentWithVersion(
   });
 }
 
-/** Renames a document and bumps `updatedAt`; null if not found for this user. */
-export const renameDocument =
-  notImplemented<(userId: string, documentId: string, title: string) => Promise<Document | null>>(
-    'renameDocument',
-  );
-
-/** Enables or disables a document (disabled ones are never searched); null if not found. */
-export const setDocumentState =
-  notImplemented<
-    (userId: string, documentId: string, state: DocumentState) => Promise<Document | null>
-  >('setDocumentState');
+/**
+ * Applies a new title and/or state (disabled documents are never searched) in one update,
+ * so a PATCH with both fields never lands half-applied, and bumps `updatedAt`.
+ * Opens `withUser(userId, …)` itself.
+ * @returns the updated document; null if not found for this user.
+ */
+export async function updateDocument(
+  userId: string,
+  documentId: string,
+  patch: { title?: string; state?: DocumentState },
+): Promise<Document | null> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx
+      .update(documents)
+      .set({
+        ...(patch.title !== undefined && { title: patch.title }),
+        ...(patch.state !== undefined && { state: patch.state }),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+      .returning();
+    return document ?? null;
+  });
+}
 
 /**
  * Deletes a document with all its versions, pages and chunks (cascade).

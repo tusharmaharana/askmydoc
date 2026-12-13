@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as db from '../index';
 
 const stubs = {
-  documents: ['getDocument', 'renameDocument', 'setDocumentState', 'deleteDocument'],
-  versions: ['listVersions', 'getVersionPages', 'deleteVersion'],
+  documents: ['deleteDocument'],
+  versions: ['getVersionPages', 'deleteVersion'],
 };
 
 describe('repo signature stubs', () => {

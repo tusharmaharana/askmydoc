@@ -1,5 +1,5 @@
 import type { ParsedPage } from '@askmydoc/core';
-import { and, eq, exists, max } from 'drizzle-orm';
+import { and, desc, eq, exists, max, sql } from 'drizzle-orm';
 import { documents, documentVersions } from '../schema';
 import { withUser } from '../with-user';
 import { notImplemented } from './not-implemented';
@@ -81,11 +81,25 @@ export async function getVersion(userId: string, versionId: string): Promise<Ver
   });
 }
 
-/** A document's versions for `GET /documents/:id`: the active one first, then newest first. */
-export const listVersions =
-  notImplemented<
-    (userId: string, documentId: string) => Promise<(Version & { isActive: boolean })[]>
-  >('listVersions');
+/**
+ * A document's versions for `GET /documents/:id`: the active one first, then newest first.
+ * Opens `withUser(userId, …)` itself; [] if the document is not found for this user.
+ */
+export async function listVersions(
+  userId: string,
+  documentId: string,
+): Promise<(Version & { isActive: boolean })[]> {
+  return withUser(userId, async (tx) => {
+    const isActive = sql<boolean>`${documents.activeVersionId} is not distinct from ${documentVersions.id}`;
+    const rows = await tx
+      .select({ version: documentVersions, isActive })
+      .from(documentVersions)
+      .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+      .where(and(eq(documentVersions.documentId, documentId), eq(documentVersions.userId, userId)))
+      .orderBy(desc(isActive), desc(documentVersions.versionNo));
+    return rows.map((row) => ({ ...row.version, isActive: row.isActive }));
+  });
+}
 
 /** A version's stored extracted pages (`version_pages`) in page order, for re-chunking or re-embedding. */
 export const getVersionPages =
