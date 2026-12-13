@@ -6,7 +6,7 @@ Date: 2026-12-11 · Status: approved
 
 AskMyDoc lets people upload their own documents and ask questions in plain language, getting answers grounded in those documents with citations. It is built to be used for real: first locally, later self-hosted on a home machine for a household of users. The work is split into specs that run in **parallel Claude sessions**. This spec builds the shared ground — repo layout, schema, contracts, interfaces, fakes, tooling — so every later spec can be built and tested **without waiting on any other**.
 
-Success for spec 0: the walking skeleton and then each parallel track can start from `main`, own its folders, build against fakes, and merge without touching another session's code.
+Success for spec 0: the walking skeleton and then each parallel track can start from `master`, own its folders, build against fakes, and merge without touching another session's code.
 
 ## Spec map (for context)
 
@@ -62,8 +62,8 @@ Real GitHub OAuth flow (A), real LlamaParse/chunker (B), route handlers beyond `
 
 - TypeScript everywhere; Next.js + Tailwind frontend; Express backend; RAG built from scratch (no chat-with-docs product/template).
 - **Local only**, not deployed. Run = `docker compose` (Postgres) + Node apps.
-- Models via OpenAI-compatible HTTP API. Dev uses Qwen on it's own Ollama box over LAN. No OpenAI key available.
-- Node 20, npm workspaces.
+- Models via OpenAI-compatible HTTP API. Dev uses Qwen on its own Ollama box over LAN. No OpenAI key available.
+- Node 22 LTS, npm workspaces; `engines` is enforced by `engine-strict=true` in `.npmrc`.
 
 ## Decisions
 
@@ -98,9 +98,9 @@ Rules:
 
 ### Database (Postgres 16 + pgvector, `pgvector/pgvector:pg16`)
 
-Drizzle ORM. All user-data tables carry `user_id` (denormalised onto chunks so vector search filters directly).
+Drizzle ORM. All user-data tables carry `user_id` (denormalised onto chunks so vector search filters directly), with a foreign key to `users(id)` and no cascade: account deletion is deferred and must delete the user's documents first.
 
-- `users`: `id uuid pk`, `github_id bigint unique`, `login`, `name`, `avatar_url`, `created_at`
+- `users`: `id uuid pk`, `github_id bigint unique null` (null for fake-auth users, whose `login` is `fake-<id>`), `login`, `name`, `avatar_url`, `created_at`
 - `sessions`: `id text pk` (SHA-256 hex of a random token; the cookie holds the raw token, so a database leak can't open sessions — the one id that is not a uuid), `user_id fk`, `expires_at`
 - `documents`: `id`, `user_id`, `title`, `state ('active'|'disabled')`, `active_version_id fk null on delete set null`, `created_at`, `updated_at`
 - `document_versions`: `id`, `document_id fk cascade`, `user_id`, `version_no` (unique per document), `filename`, `mime`, `size_bytes`, `storage_path`, `status ('pending'|'processing'|'ready'|'failed')`, `error`, `warnings text[]` (e.g. `tables_degraded`), `created_at`
@@ -112,13 +112,13 @@ Indexes: HNSW on `chunks.embedding` (cosine); GIN on `chunks.tsv`; btree on `(us
 
 Active version is `documents.active_version_id` (single source of truth, so "exactly one active" is structural). Guard: deleting a version where `documents.active_version_id = version.id` is rejected in the repo layer and by a DB trigger. The trigger allows the delete when the parent document is itself being deleted (cascade), so document delete still removes everything.
 
-Child foreign keys use `on delete cascade`, except `documents.active_version_id`, which is `on delete set null` (a cascade there would delete the document with its version).
+Child foreign keys use `on delete cascade`, except `documents.active_version_id`, which is `on delete set null (active_version_id)` (a cascade there would delete the document with its version). The column list (Postgres 15+) matters: the foreign key is composite (below), and a plain `set null` would also null `documents.user_id`. Drizzle can't express it, so this foreign key is in a hand-written migration.
 
 **Cross-user links**: RLS does not apply to foreign key checks, so foreign keys between user-data tables are composite and include `user_id`: `(document_id, user_id)` → `documents(id, user_id)`, `(version_id, user_id)` → `document_versions(id, user_id)`, and `(active_version_id, user_id)` → `document_versions(id, user_id)`. A row can never point at another user's row.
 
 **Grants**: migrations grant `select, insert, update, delete` on the user-data tables to `app_user`, and nothing on `users`, `sessions` or `embedding_config`.
 
-**Vector size**: `N` comes from the preset (qwen-local 1024, openai 1536), never from a user setting. The `chunks.embedding` column and its HNSW index are created by a hand-written migration in which `migrate.ts` substitutes the preset's dim; `schema.ts` declares the column as a custom vector type without a size, and generated migrations must never touch it. Only `migrate` writes `embedding_config`: it inserts the row on a fresh database and never changes an existing row. On startup, the API only checks that `embedding_config` matches the configured preset, else it refuses to start with a message naming `npm run reembed`. `npm run reembed` rebuilds the column at the new size and re-embeds all versions from `version_pages`.
+**Vector size**: `N` comes from the preset (qwen-local 1024, openai 1536), never from a user setting. The `chunks.embedding` column and its HNSW index are created by a hand-written migration in which `migrate.ts` substitutes the preset's dim; `schema.ts` declares the column as a custom vector type without a size, and generated migrations must never touch it. Only `migrate` and `reembed` write `embedding_config`: `migrate` inserts the row on a fresh database and never changes an existing row; `reembed` updates it after rebuilding the column. On startup, the API only checks that `embedding_config` matches the configured preset, else it refuses to start with a message naming `npm run reembed`. `npm run reembed` rebuilds the column at the new size and re-embeds all versions from `version_pages`.
 
 ### Privacy (two layers)
 
@@ -128,15 +128,16 @@ Child foreign keys use `on delete cascade`, except `documents.active_version_id`
 - **Auth tables** (`users`, `sessions`) have no RLS: they are read before a user is known. They are accessible only through `repos/auth.ts`, using the owner connection; no other repo may touch them.
 - **Background jobs** run `withUser(version.user_id, …)` — the job payload carries `userId`, so RLS applies to jobs too.
 - `embedding_config` is global (no RLS), read at startup only.
-- **Cross-user maintenance reads** run on the owner connection through spec-0-owned functions in `packages/db/src/repos/system.ts`: `findUnfinishedVersions()` (boot-time job resume, which must see every user's pending/processing versions), `getEmbeddingConfig()` and `setEmbeddingConfig()`. Nothing else uses the owner connection for user data.
+- **Cross-user maintenance reads** run on the owner connection through spec-0-owned functions in `packages/db/src/repos/system.ts`: `findUnfinishedVersions()` (boot-time job resume, which must see every user's pending/processing versions), `getEmbeddingConfig()` and `setEmbeddingConfig()` (called only by `migrate` and `reembed`), and in the reembed module `packages/db/src/reembed.ts`, which rebuilds every user's chunks. Nothing else uses the owner connection for user data.
 
 Also: never expose sequential IDs (uuids everywhere); return 404 (not 403) for other users' resources.
 
 ### Current user
 
 Express middleware contract: sets `req.userId: string` or responds 401. Spec 0 ships:
-- `requireUser` interface + **fake** implementation reading `x-test-user-id` header, enabled only when `NODE_ENV=test` (or `AUTH_MODE=fake` in dev) — used by specs C, D, E. `AUTH_MODE=fake` with `NODE_ENV=production` refuses to start. A header value that is not a uuid → 401.
-- Spec A replaces it with GitHub OAuth (hand-written flow in Express, httpOnly session cookie, `sessions` table). Next.js rewrites `/api/*` → Express, so cookies are same-origin. GitHub callback: `http://localhost:3000/api/auth/github/callback`.
+- `requireUser` interface + **fake** implementation in `apps/api/src/auth/require-user.ts` reading `x-test-user-id` header, enabled only when `NODE_ENV=test` (or `AUTH_MODE=fake` in dev) — used by specs C, D, E. `AUTH_MODE=fake` with `NODE_ENV=production` refuses to start. A header value that is not a uuid → 401. Because user-data rows reference `users(id)`, the fake upserts a `users` row for that id through `repos/auth.ts`.
+- `app.ts` mounts the auth router without `requireUser`, and the documents and ask routers behind it.
+- Spec A replaces `auth/require-user.ts` with GitHub OAuth (hand-written flow in Express, httpOnly session cookie, `sessions` table). Next.js rewrites `/api/*` → Express, so cookies are same-origin. GitHub callback: `http://localhost:3000/api/auth/github/callback`.
 
 ### Model client + presets
 
@@ -215,7 +216,7 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 
 - `docker-compose.yml`: Postgres (pgvector) with owner + `app_user` roles; separate `askmydoc_test` DB.
 - Scripts: `npm run dev` (compose up + migrate + api + web), `npm test`, `npm run migrate`, `npm run reembed`, `npm run lint`, `npm run typecheck`.
-- Vitest; DB tests run against `askmydoc_test`: a global setup migrates it once (with `MODEL_PROVIDER=qwen-local` and fakes), each DB test file truncates the user-data tables, and DB test files run one at a time (no file parallelism) because they share one database. `npm test` therefore needs the compose database running.
+- Vitest; DB tests run against `askmydoc_test`: a global setup migrates it once (with `MODEL_PROVIDER=qwen-local` and fakes), each DB test file truncates the user-data tables, and DB test files run one at a time (no file parallelism), across all workspace projects too, because they share one database. Every project with DB tests points at `askmydoc_test` with `useTestDatabaseEnv()` (root `vitest.test-env.ts`) and registers the guard `packages/db/src/test-database-guard.ts`. A test that alters the schema (reembed) uses its own database or restores the schema in teardown. `npm test` therefore needs the compose database running.
 - `.env.example` (committed), `.env.local` (gitignored).
 - Fixtures: table-heavy PDF, PDF with hidden injection text, small DOCX, TXT, MD.
 - `CLAUDE.md`: always scope by user via repos; never commit secrets; tests before claiming done; small commits; stay inside your spec's folders; log AI mistakes in `docs/ai-notes.md`.
@@ -224,14 +225,15 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 
 | Spec | May write |
 |---|---|
-| A | `apps/api/src/auth/**`, `packages/db/src/repos/auth.ts`, isolation tests |
+| A | `apps/api/src/auth/**`, `apps/api/src/isolation/**` (isolation tests), `packages/db/src/repos/auth.ts` |
 | B | `packages/core/src/parser/**`, `packages/core/src/chunker/**` |
 | C | `apps/api/src/documents/**`, `packages/core/src/pipeline/**`, `packages/db/src/repos/documents.ts`, `repos/versions.ts`, `repos/chunks-write.ts` |
 | D | `apps/api/src/ask/**`, `packages/core/src/retrieval/**`, `packages/db/src/repos/search.ts` |
 
-Spec 0 provides the schema, migrations, `withUser`, the connection setup, `repos/system.ts` and the reembed module `packages/db/src/reembed.ts` (embedder and chunker passed in, so `packages/core` never depends on `packages/db`), and empty repo files with their signatures; each spec implements its own repo files.
 | E | `apps/web/**` |
 | F | wiring files, README |
+
+Spec 0 provides the schema, migrations, `withUser`, the connection setup, `repos/system.ts` and the reembed module `packages/db/src/reembed.ts` (embedder and chunker passed in, so `packages/core` never depends on `packages/db`), and empty repo files with their signatures; each spec implements its own repo files. `repos/auth.ts` is the exception: spec 0 implements the fake-auth user upsert there, and A adds the rest. Spec 0 also owns `apps/api/src/app.ts`, which mounts each track's router (`auth/router.ts`, `documents/router.ts`, `ask/router.ts`); spec 0 creates them empty, so no track edits `app.ts` before F.
 
 Each spec on its own branch/worktree; the user merges. Spec 1 may touch any path (it wires the first end-to-end path); the table applies to tracks A–E. Changes to shared packages are requested, not made.
 
@@ -242,7 +244,7 @@ Each spec on its own branch/worktree; the user merges. Spec 1 may touch any path
 - **Tables**: parser + OpenAI vision fallback vs. LlamaParse (chosen: handles tables/DOCX directly, provider-independent). Cost: all pages sent to LlamaIndex cloud — README risk.
 - **Embedding size**: fixed 1024 for all, `EMBED_DIM` setting, two columns, or size-from-preset with rebuild (chosen: native model dims, one column, explicit `reembed`).
 - **ORM**: Prisma vs. Drizzle (chosen: native pgvector column + `cosineDistance`, generated `tsvector`, simple per-transaction `set local` for RLS, SQL-first migrations for preset-sized vector column, no engine/codegen). Cost: less mature migrations, no Studio.
-- **Parallel split**: vertical slices (kickoff default) vs. layered specs on a shared foundation (chosen for parallel sessions; cost: no end-to-end until F).
+- **Parallel split**: vertical slices (kickoff default) vs. layered specs on a shared foundation (chosen for parallel sessions; cost: after the walking skeleton's thin end-to-end path, each track's depth is integrated only in F).
 
 ## Left to the builder
 
