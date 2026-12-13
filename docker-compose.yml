@@ -1,13 +1,13 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    # Only the passwords come from .env.local (run compose with --env-file .env.local), so no
+    # password is committed and no other variable, such as a model API key, enters the container.
     environment:
       POSTGRES_USER: askmydoc_owner
       POSTGRES_DB: askmydoc
-    # POSTGRES_PASSWORD and APP_USER_PASSWORD come from .env.local so no password is committed.
-    env_file:
-      - path: .env.local
-        required: true
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.local and run docker compose --env-file .env.local}'
+      APP_USER_PASSWORD: '${APP_USER_PASSWORD:?set APP_USER_PASSWORD in .env.local and run docker compose --env-file .env.local}'
     ports:
       - '127.0.0.1:5432:5432'
     volumes:

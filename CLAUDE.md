@@ -10,7 +10,8 @@ TypeScript, Node 22 LTS (enforced by `engine-strict`), npm workspaces. Next.js +
 
 ## Commands
 - `npm run dev` — compose up, migrate, start api (http://localhost:4000) + web (http://localhost:3000); needs `.env.local` (copy `.env.example`)
-- `docker/init/*` runs only on an empty volume, so after changing init scripts or role passwords (or after a failed first init), recover with `docker compose down -v && npm run dev` (this deletes local data)
+- `docker/init/*` runs only on an empty volume, so after changing init scripts or role passwords (or after a failed first init), recover with `docker compose --env-file .env.local down -v && npm run dev` (this deletes local data)
+- Run every `docker compose` command with `--env-file .env.local`: compose takes only the two database passwords from it, and fails without them
 - `npm test` / `npm run typecheck` / `npm run lint`
 - `npm run migrate`, `npm run reembed`
 

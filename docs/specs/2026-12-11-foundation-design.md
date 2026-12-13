@@ -214,7 +214,7 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 
 ### Tooling
 
-- `docker-compose.yml`: Postgres (pgvector) with owner + `app_user` roles; separate `askmydoc_test` DB.
+- `docker-compose.yml`: Postgres (pgvector) with owner + `app_user` roles; separate `askmydoc_test` DB. The container gets only `POSTGRES_PASSWORD` and `APP_USER_PASSWORD` from `.env.local` (compose interpolation, so every compose command runs with `--env-file .env.local`), never the other variables such as model API keys.
 - Scripts: `npm run dev` (compose up + migrate + api + web), `npm test`, `npm run migrate`, `npm run reembed`, `npm run lint`, `npm run typecheck`.
 - Vitest; DB tests run against `askmydoc_test`: a global setup migrates it once (with `MODEL_PROVIDER=qwen-local` and fakes), each DB test file truncates the user-data tables, and DB test files run one at a time (no file parallelism), across all workspace projects too, because they share one database. Every project with DB tests points at `askmydoc_test` with `useTestDatabaseEnv()` (root `vitest.test-env.ts`) and registers the guard `packages/db/src/test-database-guard.ts`. A test that alters the schema (reembed) uses its own database or restores the schema in teardown. `npm test` therefore needs the compose database running.
 - `.env.example` (committed), `.env.local` (gitignored).
