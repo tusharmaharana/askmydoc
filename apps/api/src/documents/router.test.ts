@@ -355,3 +355,194 @@ describe('unexpected route errors', () => {
     expect(log).not.toContain(secret);
   });
 });
+
+async function readyDocument(s: StartedServer, userId: string, name = 'bike.txt') {
+  const res = await upload(s, userId, { name });
+  await s.queue.drain();
+  return DocumentDetail.parse(res.body);
+}
+
+async function addVersion(documentId: string, userId: string, versionNo: number, status: string) {
+  const id = randomUUID();
+  await ownerDb().execute(sql`
+    insert into document_versions
+      (id, document_id, user_id, version_no, filename, mime, size_bytes, storage_path, status)
+    values (${id}, ${documentId}, ${userId}, ${versionNo}, ${`v${versionNo}.txt`}, 'text/plain', 3, 'x', ${status})`);
+  return id;
+}
+
+function getDocument(s: StartedServer, userId: string, id: string) {
+  return request(s.server).get(`/api/documents/${id}`).set('x-test-user-id', userId);
+}
+
+function patchDocument(s: StartedServer, userId: string, id: string, body: object) {
+  return request(s.server).patch(`/api/documents/${id}`).set('x-test-user-id', userId).send(body);
+}
+
+describe('GET /api/documents/:id', () => {
+  it('answers the document with its versions, the active one first, then newest first', async () => {
+    const s = await start();
+    const userId = randomUUID();
+    const created = await readyDocument(s, userId);
+    const v1 = created.versions[0]!.id;
+    const v2 = await addVersion(created.id, userId, 2, 'failed');
+    const v3 = await addVersion(created.id, userId, 3, 'pending');
+
+    const res = await getDocument(s, userId, created.id);
+
+    expect(res.status).toBe(200);
+    const detail = DocumentDetail.parse(res.body);
+    expect(detail).toMatchObject({ id: created.id, title: 'bike.txt', state: 'active' });
+    expect(detail.activeVersion).toMatchObject({ id: v1, status: 'ready', isActive: true });
+    expect(detail.latestStatus).toBe('pending');
+    expect(detail.versions.map((v) => [v.id, v.isActive])).toEqual([
+      [v1, true],
+      [v3, false],
+      [v2, false],
+    ]);
+  });
+
+  it("answers 404 not_found for another user's document and for an unknown id", async () => {
+    const s = await start();
+    const created = await readyDocument(s, randomUUID());
+    for (const res of [
+      await getDocument(s, randomUUID(), created.id),
+      await getDocument(s, randomUUID(), randomUUID()),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(ApiError.parse(res.body).error.code).toBe('not_found');
+    }
+  });
+
+  it('answers 404 not_found for a non-uuid id without querying', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const s = await start();
+    const res = await getDocument(s, randomUUID(), 'not-a-uuid');
+    expect(res.status).toBe(404);
+    expect(ApiError.parse(res.body).error.code).toBe('not_found');
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /api/documents/:id', () => {
+  it('renames a document', async () => {
+    const s = await start();
+    const userId = randomUUID();
+    const created = await readyDocument(s, userId);
+
+    const res = await patchDocument(s, userId, created.id, { title: '  House rules ' });
+
+    expect(res.status).toBe(200);
+    const detail = DocumentDetail.parse(res.body);
+    expect(detail).toMatchObject({ title: 'House rules', state: 'active' });
+    expect(detail.versions).toHaveLength(1);
+    expect(detail.activeVersion).toMatchObject({ id: created.versions[0]!.id });
+  });
+
+  it('disables and re-enables a document', async () => {
+    const s = await start();
+    const userId = randomUUID();
+    const created = await readyDocument(s, userId);
+
+    const off = await patchDocument(s, userId, created.id, { state: 'disabled' });
+    expect(off.status).toBe(200);
+    expect(DocumentDetail.parse(off.body)).toMatchObject({ title: 'bike.txt', state: 'disabled' });
+
+    const on = await patchDocument(s, userId, created.id, { state: 'active' });
+    expect(DocumentDetail.parse(on.body).state).toBe('active');
+  });
+
+  it('applies title and state together and ignores unknown keys', async () => {
+    const s = await start();
+    const userId = randomUUID();
+    const created = await readyDocument(s, userId);
+
+    const res = await patchDocument(s, userId, created.id, {
+      title: 'Both',
+      state: 'disabled',
+      foo: 1,
+    });
+
+    expect(res.status).toBe(200);
+    expect(DocumentDetail.parse(res.body)).toMatchObject({ title: 'Both', state: 'disabled' });
+    const again = await getDocument(s, userId, created.id);
+    expect(DocumentDetail.parse(again.body)).toMatchObject({ title: 'Both', state: 'disabled' });
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['only unknown keys', { foo: 1 }],
+    ['an empty title', { title: '  ' }],
+    ['a title over 200 characters', { title: 'a'.repeat(201) }],
+    ['an unknown state', { state: 'archived' }],
+    ['a valid title with an invalid state', { title: 'Fine', state: 'archived' }],
+  ])('answers 400 validation for %s and changes nothing', async (_, body) => {
+    const s = await start();
+    const userId = randomUUID();
+    const created = await readyDocument(s, userId);
+    const before = DocumentDetail.parse((await getDocument(s, userId, created.id)).body);
+
+    const res = await patchDocument(s, userId, created.id, body);
+
+    expect(res.status).toBe(400);
+    expect(ApiError.parse(res.body).error.code).toBe('validation');
+    const after = DocumentDetail.parse((await getDocument(s, userId, created.id)).body);
+    expect(after).toEqual(before);
+    expect(after).toMatchObject({ title: 'bike.txt', state: 'active' });
+  });
+
+  it("answers 404 not_found for another user's document, an unknown id and a non-uuid id", async () => {
+    const s = await start();
+    const owner = randomUUID();
+    const created = await readyDocument(s, owner);
+    for (const [userId, id] of [
+      [randomUUID(), created.id],
+      [owner, randomUUID()],
+      [owner, 'not-a-uuid'],
+    ] as const) {
+      const res = await patchDocument(s, userId, id, { title: 'Stolen' });
+      expect(res.status).toBe(404);
+      expect(ApiError.parse(res.body).error.code).toBe('not_found');
+    }
+    const after = DocumentDetail.parse((await getDocument(s, owner, created.id)).body);
+    expect(after.title).toBe('bike.txt');
+  });
+
+  it('disabling leaves a processing version alone: it still becomes ready and active', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const fake = new FakeEmbedder(1024);
+    const gated: Embedder = {
+      dim: fake.dim,
+      model: fake.model,
+      embed: async (texts) => {
+        await gate;
+        return fake.embed(texts);
+      },
+    };
+    const s = await start({ embedder: gated });
+    const userId = randomUUID();
+    const created = DocumentDetail.parse((await upload(s, userId, { name: 'bike.txt' })).body);
+    const versionId = created.versions[0]!.id;
+    await vi.waitFor(async () => expect((await versionRow(versionId))!.status).toBe('processing'));
+
+    const res = await patchDocument(s, userId, created.id, { state: 'disabled' });
+    expect(res.status).toBe(200);
+    expect(DocumentDetail.parse(res.body).versions[0]).toMatchObject({ status: 'processing' });
+
+    release();
+    await s.queue.drain();
+
+    const detail = DocumentDetail.parse((await getDocument(s, userId, created.id)).body);
+    expect(detail.state).toBe('disabled');
+    expect(detail.activeVersion).toMatchObject({ id: versionId, status: 'ready', isActive: true });
+  });
+});
+
+describe('document routes without a user', () => {
+  it.each(['get', 'patch'] as const)('%s /api/documents/:id answers 401', async (method) => {
+    const s = await start();
+    const res = await request(s.server)[method](`/api/documents/${randomUUID()}`).send({});
+    expect(res.status).toBe(401);
+  });
+});
