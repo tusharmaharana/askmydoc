@@ -132,7 +132,7 @@ Answer: Lubricate the chain every 300 km…
 
 ### Shared changes (spec 1 may touch any path)
 
-- `packages/shared`: none expected; the contract already covers these endpoints.
+- `packages/shared`: the contract already covers these endpoints, except that `ErrorCode` gains `queue_unavailable` for an upload whose job can't be queued (#68).
 - `packages/db`: implement the repo stubs listed above (`documents.ts`: `listDocuments`, `createDocument`; `versions.ts`: `createVersion`, `getVersion`, `setVersionStatus`, `activateVersion`; `chunks-write.ts`; `search.ts`; `auth.ts`), and add `createDocumentWithVersion`. Other stubs stay for C. Existing signatures unchanged; the `searchChunks` docstring is updated to say spec 1 ships vector-only and D adds keyword search.
 - `packages/core`: add exports for `TextParser`, `SimpleChunker`, `createChunker`, the pipeline and retrieval functions.
 - `packages/core`: add `BullJobQueue`; `JobQueue.enqueue` returns `Promise<void>` (in-process queue and `resumePending` updated, existing tests adjusted).

@@ -110,6 +110,11 @@ describe('contract schemas', () => {
     expect(AskBody.safeParse({ question: 'a'.repeat(2001) }).success).toBe(false);
   });
 
+  it('accepts queue_unavailable, returned when an upload cannot be queued', () => {
+    const body = { error: { code: 'queue_unavailable', message: 'Try again later' } };
+    expect(ApiError.parse(body)).toEqual(body);
+  });
+
   it('rejects an unknown error code', () => {
     expect(ApiError.safeParse({ error: { code: 'teapot', message: 'x' } }).success).toBe(false);
   });
