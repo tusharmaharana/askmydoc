@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createJobQueue, resumePending, type Job } from './job-queue';
+import { createJobQueue, resumePending, type Job, type JobQueue } from './job-queue';
 
 function job(versionId: string, userId = 'user-1'): Job {
   return { kind: 'process_version', userId, versionId };
@@ -24,9 +24,9 @@ describe('createJobQueue', () => {
       running -= 1;
     });
 
-    queue.enqueue(job('v1'));
-    queue.enqueue(job('v2'));
-    queue.enqueue(job('v3'));
+    await queue.enqueue(job('v1'));
+    await queue.enqueue(job('v2'));
+    await queue.enqueue(job('v3'));
     await queue.drain();
 
     expect(events).toEqual(['start v1', 'end v1', 'start v2', 'end v2', 'start v3', 'end v3']);
@@ -44,8 +44,8 @@ describe('createJobQueue', () => {
       running -= 1;
     });
 
-    queue.enqueue(job('v1'));
-    queue.enqueue(job('v2'));
+    await queue.enqueue(job('v1'));
+    await queue.enqueue(job('v2'));
     await queue.drain();
 
     expect(maxRunning).toBe(1);
@@ -62,7 +62,7 @@ describe('createJobQueue', () => {
       running -= 1;
     });
 
-    for (const id of ['v1', 'v2', 'v3', 'v4']) queue.enqueue(job(id));
+    for (const id of ['v1', 'v2', 'v3', 'v4']) await queue.enqueue(job(id));
     await queue.drain();
 
     expect(maxRunning).toBe(2);
@@ -78,8 +78,8 @@ describe('createJobQueue', () => {
       done.push(versionId);
     });
 
-    queue.enqueue(job('v1'));
-    queue.enqueue(job('v2'));
+    await queue.enqueue(job('v1'));
+    await queue.enqueue(job('v2'));
     await queue.drain();
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -91,7 +91,7 @@ describe('createJobQueue', () => {
     const onError = vi.fn();
     const queue = createJobQueue({ onError });
 
-    queue.enqueue(job('v1'));
+    await queue.enqueue(job('v1'));
     await queue.drain();
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -103,6 +103,33 @@ describe('createJobQueue', () => {
     await expect(createJobQueue().drain()).resolves.toBeUndefined();
   });
 
+  it('resolves enqueue once the job is stored, before it runs', async () => {
+    const queue = createJobQueue();
+    let ran = false;
+    queue.register('process_version', async () => {
+      await tick();
+      ran = true;
+    });
+
+    await expect(queue.enqueue(job('v1'))).resolves.toBeUndefined();
+    expect(ran).toBe(false);
+    await queue.drain();
+    expect(ran).toBe(true);
+  });
+
+  it('does not reject enqueue when the handler throws', async () => {
+    const onError = vi.fn();
+    const queue = createJobQueue({ onError });
+    queue.register('process_version', async () => {
+      throw new Error('parse failed');
+    });
+
+    await expect(queue.enqueue(job('v1'))).resolves.toBeUndefined();
+    await queue.drain();
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
   describe('inline mode', () => {
     it('starts the handler as soon as a job is enqueued', () => {
       const queue = createJobQueue({ inline: true });
@@ -112,8 +139,8 @@ describe('createJobQueue', () => {
         await tick();
       });
 
-      queue.enqueue(job('v1'));
-      queue.enqueue(job('v2'));
+      void queue.enqueue(job('v1'));
+      void queue.enqueue(job('v2'));
 
       expect(started).toEqual(['v1', 'v2']);
     });
@@ -126,11 +153,24 @@ describe('createJobQueue', () => {
         ready.add(versionId);
       });
 
-      queue.enqueue(job('v1'));
+      await queue.enqueue(job('v1'));
       expect(ready.has('v1')).toBe(false);
       await queue.drain();
 
       expect(ready.has('v1')).toBe(true);
+    });
+
+    it('does not reject enqueue when the handler throws', async () => {
+      const onError = vi.fn();
+      const queue = createJobQueue({ inline: true, onError });
+      queue.register('process_version', async () => {
+        throw new Error('embed failed');
+      });
+
+      await expect(queue.enqueue(job('v1'))).resolves.toBeUndefined();
+      await queue.drain();
+
+      expect(onError).toHaveBeenCalledTimes(1);
     });
 
     it('passes a thrown error to onError', async () => {
@@ -141,7 +181,7 @@ describe('createJobQueue', () => {
         throw failure;
       });
 
-      queue.enqueue(job('v1'));
+      await queue.enqueue(job('v1'));
       await queue.drain();
 
       expect(onError).toHaveBeenCalledWith(failure, job('v1'));
@@ -165,6 +205,40 @@ describe('resumePending', () => {
 
     expect(count).toBe(2);
     expect(seen).toEqual([job('v1', 'alice'), job('v2', 'bob')]);
+  });
+
+  it('awaits each enqueue before the next and before returning', async () => {
+    const events: string[] = [];
+    const queue: JobQueue = {
+      async enqueue({ versionId }) {
+        events.push(`store ${versionId}`);
+        await tick();
+        events.push(`stored ${versionId}`);
+      },
+      register() {},
+      drain: async () => {},
+    };
+
+    await resumePending(queue, async () => [
+      { userId: 'alice', versionId: 'v1' },
+      { userId: 'bob', versionId: 'v2' },
+    ]);
+    events.push('returned');
+
+    expect(events).toEqual(['store v1', 'stored v1', 'store v2', 'stored v2', 'returned']);
+  });
+
+  it('rejects when a job cannot be stored', async () => {
+    const failure = new Error('redis down');
+    const queue: JobQueue = {
+      enqueue: () => Promise.reject(failure),
+      register() {},
+      drain: async () => {},
+    };
+
+    await expect(
+      resumePending(queue, async () => [{ userId: 'alice', versionId: 'v1' }]),
+    ).rejects.toBe(failure);
   });
 
   it('returns 0 when nothing is unfinished', async () => {
