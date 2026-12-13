@@ -3,6 +3,7 @@ import {
   EmptyDocumentError,
   ParserError,
   TextParser,
+  UnreadableFileError,
   UnsupportedTypeError,
   type DocumentParser,
 } from '@askmydoc/core';
@@ -44,13 +45,28 @@ describe('TextParser', () => {
   it.each([
     ['empty', ''],
     ['whitespace-only', ' \n\t\r\n  '],
-    ['BOM-only', '﻿'],
+    ['BOM-only', '\ufeff'],
   ])('rejects %s text with EmptyDocumentError', async (_label, text) => {
     const err = await parser
       .parse(Buffer.from(text, 'utf8'), 'text/plain', 'a.txt')
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(EmptyDocumentError);
     expect(err).toBeInstanceOf(ParserError);
+  });
+
+  it.each([
+    ['invalid UTF-8 bytes', Buffer.from([0x68, 0x69, 0xc3, 0x28, 0xff, 0xfe])],
+    [
+      'UTF-16LE with a BOM',
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('hello', 'utf16le')]),
+    ],
+    ['UTF-16LE without a BOM', Buffer.from('hello', 'utf16le')],
+    ['text with a NUL byte', Buffer.from('hello\u0000world', 'utf8')],
+  ])('rejects %s with UnreadableFileError', async (_label, buf) => {
+    const err = await parser.parse(buf, 'text/plain', 'a.txt').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnreadableFileError);
+    expect(err).toBeInstanceOf(ParserError);
+    expect((err as Error).message).toBe('could not read file');
   });
 
   it('keeps error messages generic, never echoing the file or its text', async () => {
