@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
   // Same origin for the browser, so the session cookie (spec A) needs no CORS. The target is
   // the API's own API_HOST, not a fixed localhost: localhost may resolve to ::1 while the API
   // binds 127.0.0.1 (its default), or the reverse, and either mismatch refuses every request.
+  // A server redirect, not one in a page: the shell renders no page until the session check
+  // ends, and Next passes the query through, so /?signin=failed still reaches the sign-in page.
+  async redirects() {
+    return [{ source: '/', destination: '/documents', permanent: false }];
+  },
   async rewrites() {
     const target = `http://${proxyHost(apiEnv('API_HOST'))}:${apiEnv('API_PORT') || '4000'}`;
     return [{ source: '/api/:path*', destination: `${target}/api/:path*` }];

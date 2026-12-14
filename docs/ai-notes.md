@@ -65,3 +65,7 @@ The local PDF fallback pinned `unpdf` 2.2.3, picked as the newest release that w
 ## Isolation check that could not fail (#151)
 
 The first R2 isolation suite asserted that no prompt sent to the model during B's question contained A's text, by looping over the prompts added during that call. B's document shares no words with the question, so retrieval refuses before the model is called, the loop ran zero times and the check proved nothing. Caught by the task review. Fixed by asserting that B's vault question sends no prompt at all, and adding a B question that does reach the model (about B's own document) and asserting its prompts contain neither `4417` nor `Vault notes`.
+
+## An unrelated regression test deleted while editing another (#168)
+
+While replacing the home-page smoke test in `apps/web/test/rewrite.test.ts`, a scripted edit cut from that test to the end of the file. That silently deleted the `web proxy to an api listening on ::1` end-to-end test, the #21 guard against bracketed IPv6 rewrite targets, and the report did not mention it. Caught by the task review. Fixed by restoring the test unchanged; edits now replace an exact block rather than a span to the end of the file.
