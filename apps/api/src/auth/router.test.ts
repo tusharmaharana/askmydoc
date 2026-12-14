@@ -253,6 +253,20 @@ describe('callback hardening', () => {
     expect((await request(a).get('/api/auth/me').set('Cookie', `sid=${t1}`)).status).toBe(401);
   });
 
+  it('re-login rotates the session in one repo call', async () => {
+    const a = app();
+    const { sid: t1 } = await signIn(a);
+    const rotate = vi.spyOn(db, 'rotateSession');
+    const res = await reLogin(a, `sid=${t1}`);
+    const t2 = cookieValue(res, 'sid');
+    expect(rotate).toHaveBeenCalledExactlyOnceWith(
+      hashOf(t1),
+      hashOf(t2),
+      await meId(a, t2),
+      expect.any(Date),
+    );
+  });
+
   it("re-login keeps other browsers' sessions", async () => {
     const github = profile();
     const a = app({ getUser: () => Promise.resolve(github) });

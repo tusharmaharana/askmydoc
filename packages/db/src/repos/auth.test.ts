@@ -10,6 +10,7 @@ import {
   ensureUser,
   getSessionUser,
   getUser,
+  rotateSession,
   upsertGithubUser,
 } from './auth';
 
@@ -164,6 +165,41 @@ describe('sessions', () => {
 
     await expect(deleteSession(randomUUID())).resolves.toBeUndefined();
     expect(await getSessionUser(keptId)).toEqual(user);
+  });
+});
+
+describe('rotateSession', () => {
+  it('replaces the previous session with the new one', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const previousId = randomUUID();
+    const newId = randomUUID();
+    await createSession(previousId, user.id, inOneHour());
+
+    await rotateSession(previousId, newId, user.id, inOneHour());
+
+    expect(await getSessionUser(previousId)).toBeNull();
+    expect(await getSessionUser(newId)).toEqual(user);
+  });
+
+  it('creates the new session when there is no previous one', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const newId = randomUUID();
+
+    await rotateSession(undefined, newId, user.id, inOneHour());
+
+    expect(await getSessionUser(newId)).toEqual(user);
+  });
+
+  it('keeps the previous session when the insert fails', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const previousId = randomUUID();
+    const takenId = randomUUID();
+    await createSession(previousId, user.id, inOneHour());
+    await createSession(takenId, user.id, inOneHour());
+
+    await expect(rotateSession(previousId, takenId, user.id, inOneHour())).rejects.toThrow();
+
+    expect(await getSessionUser(previousId)).toEqual(user);
   });
 });
 

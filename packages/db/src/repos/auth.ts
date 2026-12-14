@@ -92,3 +92,19 @@ export async function deleteExpiredSessions(): Promise<number> {
     .returning({ id: sessions.id });
   return deleted.length;
 }
+
+/**
+ * Replaces the browser's previous session (if any) with `newId` in one transaction, so a
+ * failed insert leaves the previous session valid instead of signing the user out.
+ */
+export async function rotateSession(
+  previousId: string | undefined,
+  newId: string,
+  userId: string,
+  expiresAt: Date,
+): Promise<void> {
+  await ownerDb().transaction(async (tx) => {
+    if (previousId !== undefined) await tx.delete(sessions).where(eq(sessions.id, previousId));
+    await tx.insert(sessions).values({ id: newId, userId, expiresAt });
+  });
+}

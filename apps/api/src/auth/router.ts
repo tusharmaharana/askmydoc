@@ -1,8 +1,8 @@
 import {
-  createSession,
   deleteExpiredSessions,
   deleteSession,
   getUser,
+  rotateSession,
   upsertGithubUser,
 } from '@askmydoc/db';
 import type { Me } from '@askmydoc/shared';
@@ -61,9 +61,13 @@ export function createAuthRouter(deps: AppDeps): Router {
     const user = await upsertGithubUser(profile);
     // Rotate: a session token planted in this browser before sign-in must not stay valid.
     const previous = readCookie(req, SESSION_COOKIE);
-    if (previous) await deleteSession(sessionIdFor(previous));
     const token = newToken();
-    await createSession(sessionIdFor(token), user.id, new Date(Date.now() + SESSION_TTL_MS));
+    await rotateSession(
+      previous ? sessionIdFor(previous) : undefined,
+      sessionIdFor(token),
+      user.id,
+      new Date(Date.now() + SESSION_TTL_MS),
+    );
     try {
       await deleteExpiredSessions();
     } catch (err) {
