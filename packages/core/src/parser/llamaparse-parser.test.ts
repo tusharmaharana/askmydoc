@@ -53,7 +53,9 @@ describe('LlamaParseParser', () => {
     const { parser, server } = await serve({ statuses: ['PENDING', 'RUNNING', 'COMPLETED'] });
     const pages = await parser.parse(Buffer.from('%PDF-1'), PDF, 'budget.pdf');
     expect(pages).toHaveLength(3);
-    const polls = server.requests.filter((r) => r.path === `/api/v2/parse/${FAKE_JOB_ID}`);
+    const polls = server.requests.filter(
+      (r) => r.method === 'GET' && r.path === `/api/v2/parse/${FAKE_JOB_ID}`,
+    );
     expect(polls).toHaveLength(3);
   });
 
@@ -210,6 +212,90 @@ describe('toParsedPages', () => {
   it('rejects a result that is not the expected shape as retryable', () => {
     for (const bad of [null, 'x', {}, { markdown: {} }, { markdown: { pages: [1] } }]) {
       expect(() => toParsedPages(bad)).toThrow(LlamaParseError);
+    }
+  });
+});
+
+describe('LlamaParseParser cleanup (rule 5)', () => {
+  const jobPath = `/api/v2/parse/${FAKE_JOB_ID}`;
+  const calls = (requests: { method: string; path: string }[]) =>
+    requests.map((r) => `${r.method} ${r.path}`);
+
+  it('deletes the job after reading the result', async () => {
+    const { parser, server } = await serve({});
+    await parser.parse(Buffer.from('x'), PDF, 'a.pdf');
+    expect(calls(server.requests).at(-2)).toBe(`GET ${jobPath}?expand=markdown`);
+    expect(calls(server.requests).at(-1)).toBe(`DELETE ${jobPath}`);
+    expect(calls(server.requests)).not.toContain(`POST ${jobPath}/cancel`);
+  });
+
+  it('deletes the job after a job error', async () => {
+    const { parser, server } = await serve({ statuses: ['FAILED'] });
+    await parseError(parser.parse(Buffer.from('x'), PDF, 'a.pdf'));
+    expect(calls(server.requests).at(-1)).toBe(`DELETE ${jobPath}`);
+  });
+
+  it('cancels, then deletes the job after the deadline', async () => {
+    const server = await startFakeLlamaParse({ statuses: ['RUNNING'] });
+    closeServer = server.close;
+    const parser = new LlamaParseParser({
+      apiKey: 'k',
+      baseUrl: server.baseUrl,
+      timeoutMs: 200,
+      pollDelaysMs: [20],
+      log: () => {},
+    });
+    await parseError(parser.parse(Buffer.from('x'), PDF, 'a.pdf'));
+    expect(calls(server.requests).slice(-2)).toEqual([
+      `POST ${jobPath}/cancel`,
+      `DELETE ${jobPath}`,
+    ]);
+  });
+
+  it('cancels, then deletes the job after a failed poll', async () => {
+    const { parser, server } = await serve({ statuses: [{ httpStatus: 503 }] });
+    await parseError(parser.parse(Buffer.from('x'), PDF, 'a.pdf'));
+    expect(calls(server.requests).slice(-2)).toEqual([
+      `POST ${jobPath}/cancel`,
+      `DELETE ${jobPath}`,
+    ]);
+  });
+
+  it('sends nothing more when the upload itself fails', async () => {
+    const { parser, server } = await serve({ uploadStatus: 500 });
+    await parseError(parser.parse(Buffer.from('x'), PDF, 'a.pdf'));
+    expect(calls(server.requests)).toEqual(['POST /api/v2/parse/upload']);
+  });
+
+  it('still returns the pages when the delete fails, and logs only job id and status', async () => {
+    const { parser, lines } = await serve({
+      deleteStatus: 500,
+      statuses: ['PENDING', 'COMPLETED'],
+    });
+    const pages = await parser.parse(Buffer.from('x'), PDF, 'Secret tax return.pdf');
+    expect(pages).toHaveLength(3);
+    expect(lines.some((l) => l.includes(FAKE_JOB_ID) && l.includes('500'))).toBe(true);
+  });
+
+  it('keeps filenames, document text and response bodies out of the log', async () => {
+    const scripts: FakeScript[] = [
+      {},
+      { statuses: ['FAILED'] },
+      { deleteStatus: 404, cancelStatus: 409, statuses: [{ httpStatus: 503 }] },
+    ];
+    const pageTexts = toParsedPages(recording).flatMap((p) => p.markdown.split('\n'));
+    const fixtureWords = pageTexts.filter((line) => line.trim() !== '');
+    for (const script of scripts) {
+      const { parser, lines } = await serve(script);
+      await parser.parse(Buffer.from('x'), PDF, 'Secret tax return.pdf').catch(() => undefined);
+      await closeServer?.();
+      closeServer = undefined;
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) {
+        expect(line).not.toMatch(/secret|tax return|fake (upload )?error|detail/i);
+        for (const text of fixtureWords) expect(line).not.toContain(text);
+        expect(line).not.toMatch(/142\.8|Electricity|Northwind/);
+      }
     }
   });
 });

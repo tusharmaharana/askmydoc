@@ -31,6 +31,7 @@ const UPLOAD_NAMES: Record<string, string> = {
 };
 
 const DEFAULT_POLL_DELAYS_MS = [1000, 2000, 4000, 7000, 10000];
+const CLEANUP_TIMEOUT_MS = 10_000;
 
 export interface LlamaParseOptions {
   apiKey: string;
@@ -59,6 +60,12 @@ export class LlamaParseError extends Error {
   }
 }
 
+function toLlamaParseError(error: unknown, deadline: AbortSignal): LlamaParseError {
+  if (error instanceof LlamaParseError) return error;
+  if (deadline.aborted) return new LlamaParseError('retryable', 'LlamaParse timed out');
+  return new LlamaParseError('retryable', 'LlamaParse could not be reached');
+}
+
 const unexpectedResponse = () =>
   new LlamaParseError('retryable', 'LlamaParse returned an unexpected response');
 
@@ -78,16 +85,67 @@ export class LlamaParseParser {
   async parse(file: Buffer, mime: string, _filename: string): Promise<ParsedPage[]> {
     const uploadName = UPLOAD_NAMES[mime];
     if (!uploadName) throw new LlamaParseError('rejected', 'LlamaParse does not read this type');
+    const started = Date.now();
     const deadline = AbortSignal.timeout(this.opts.timeoutMs);
+    let jobId: string | undefined;
+    const job = { terminal: false };
     try {
-      const jobId = await this.upload(file, mime, uploadName, deadline);
-      await this.waitForCompletion(jobId, deadline);
-      return toParsedPages(await this.request(`/api/v2/parse/${jobId}?expand=markdown`, deadline));
+      jobId = await this.upload(file, mime, uploadName, deadline);
+      await this.waitForCompletion(jobId, deadline, job);
+      const result = await this.request(`/api/v2/parse/${jobId}?expand=markdown`, deadline);
+      this.log(`llamaparse job ${jobId} completed in ${Date.now() - started} ms`);
+      return toParsedPages(result);
     } catch (error) {
-      if (error instanceof LlamaParseError) throw error;
-      if (deadline.aborted) throw new LlamaParseError('retryable', 'LlamaParse timed out');
-      throw new LlamaParseError('retryable', 'LlamaParse could not be reached');
+      const failure = toLlamaParseError(error, deadline);
+      if (jobId) {
+        this.log(
+          `llamaparse job ${jobId} failed (${failure.message}) after ${Date.now() - started} ms`,
+        );
+      }
+      throw failure;
+    } finally {
+      if (jobId) await this.removeJob(jobId, job.terminal);
     }
+  }
+
+  /**
+   * Rule 5: best effort, so a failed delete never fails the parse. A job still running (deadline or
+   * failed poll) must be cancelled before LlamaParse lets it be deleted. These requests get their
+   * own short timeout because the parse deadline may already have passed.
+   */
+  private async removeJob(jobId: string, terminal: boolean): Promise<void> {
+    const signal = AbortSignal.timeout(CLEANUP_TIMEOUT_MS);
+    if (!terminal)
+      await this.cleanup('cancel', jobId, 'POST', `/api/v2/parse/${jobId}/cancel`, signal);
+    await this.cleanup('delete', jobId, 'DELETE', `/api/v2/parse/${jobId}`, signal);
+  }
+
+  private async cleanup(
+    action: 'cancel' | 'delete',
+    jobId: string,
+    method: string,
+    path: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      const res = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        signal,
+        headers: this.headers(),
+      });
+      await res.body?.cancel();
+      if (!res.ok) this.log(`llamaparse ${action} of job ${jobId} failed with HTTP ${res.status}`);
+    } catch {
+      this.log(`llamaparse ${action} of job ${jobId} failed without a response`);
+    }
+  }
+
+  private log(line: string): void {
+    (this.opts.log ?? console.log)(line);
+  }
+
+  private headers() {
+    return { authorization: `Bearer ${this.opts.apiKey}` };
   }
 
   private async upload(file: Buffer, mime: string, name: string, signal: AbortSignal) {
@@ -100,10 +158,15 @@ export class LlamaParseParser {
     return id;
   }
 
-  private async waitForCompletion(jobId: string, signal: AbortSignal): Promise<void> {
+  private async waitForCompletion(
+    jobId: string,
+    signal: AbortSignal,
+    job: { terminal: boolean },
+  ): Promise<void> {
     for (let attempt = 0; ; attempt++) {
       const body = await this.request(`/api/v2/parse/${jobId}`, signal);
       const status = (body as { job?: { status?: unknown } } | null)?.job?.status;
+      job.terminal = status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED';
       if (status === 'COMPLETED') return;
       if (status === 'FAILED' || status === 'CANCELLED') {
         throw new LlamaParseError('rejected', 'LlamaParse could not parse the file');
@@ -118,7 +181,7 @@ export class LlamaParseParser {
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
       signal,
-      headers: { authorization: `Bearer ${this.opts.apiKey}` },
+      headers: this.headers(),
     });
     if (!res.ok) {
       await res.body?.cancel();
