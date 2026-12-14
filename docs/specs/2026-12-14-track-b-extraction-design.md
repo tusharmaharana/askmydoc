@@ -59,10 +59,10 @@ Tracks C and D are merged and tracks run one after another, so no other session 
 - **S1 — `DocumentParser.parse` returns `ParsedDocument`** (`packages/core/src/interfaces.ts`, `fakes/parser.ts`): `type ParsedDocument = { pages: ParsedPage[]; warnings: VersionWarning[] }`, `type VersionWarning = 'tables_degraded'`. `FakeParser` takes pages and optional warnings. Explicit and type-checked; new warnings need no further interface change.
 - **S2 — the pipeline stores warnings** (`packages/core/src/pipeline/process-version.ts`): `ProcessVersionDeps.setVersionStatus`'s `details` gains `warnings?: string[]`; the run saves `pages`, and the `ready` write passes `{ warnings }`. The repo already writes them. Its imports of the parser errors move to `parser/errors.ts` (#81).
 - **S3 — config** (`packages/core/src/config`, `.env.example`): optional `LLAMA_CLOUD_API_KEY` (blank = no key) and `LLAMA_PARSE_TIMEOUT_MS` (default 300000). The comparison with `JOB_TIMEOUT_MS` (so a parse can't eat the whole attempt) is in S5. `.env.example` gets both without values.
-- **S4 — upload accepts every parsed type** (`apps/api/src/documents/upload.ts`): `ACCEPTED_MIMES` becomes PDF, DOCX, TXT, MD (#117). DOCX is accepted even without a key; it then fails in processing with "unsupported file type", so the API doesn't need to know about parser config.
+- **S4 — upload accepts every parsed type** (`apps/api/src/documents/upload.ts`): `ACCEPTED_MIMES` becomes PDF, DOCX, TXT, MD (#117), and the 415 message (today "Only .txt files can be uploaded for now") becomes "Only PDF, DOCX, TXT and Markdown files can be uploaded." The issue names both lines. *My call (builder check).* DOCX is accepted even without a key; it then fails in processing with "unsupported file type", so the API doesn't need to know about parser config.
 - **S5 — wiring** (`apps/api/src/server.ts`): `parser: createParser(config)` instead of `new TextParser()`; the boot check that `LLAMA_PARSE_TIMEOUT_MS` is below `readJobTimeoutMs(env)` (both are known only here), refusing to start otherwise; and the non-blocking boot key check below. *My call (builder check): S3 holds the config fields, the comparison lives in S5.*
 
-**Test-only lane exception** (same pattern as Tracks C and D): B may add `apps/api/src/ask/r4-tables.test.ts` and `apps/api/src/documents/*.test.ts` cases for MD/PDF/DOCX upload, and may update, in the commit that breaks them, tests outside its lane that build `FakeParser` or assert on `parse`'s return (e.g. `fakes/fakes.test.ts`, `pipeline/process-version.test.ts`, api tests). No production file outside B's lane beyond S1–S5.
+**Test-only lane exception** (same pattern as Tracks C and D): B may add `apps/api/src/ask/r4-tables.test.ts` and `apps/api/src/documents/*.test.ts` cases for MD/PDF/DOCX upload, may add #25's acceptance test to `apps/api/src/scripts/reembed.test.ts` (user's decision: it needs the database, so it can't live in core), and may update, in the commit that breaks them, tests outside its lane that build `FakeParser` or assert on `parse`'s return (e.g. `fakes/fakes.test.ts`, `pipeline/process-version.test.ts`, api tests). No production file outside B's lane beyond S1–S5.
 
 ### Parser routing (`packages/core/src/parser/`)
 
@@ -126,7 +126,7 @@ A permanent fallback error (e.g. `unpdf` can't open the PDF) → `UnreadableFile
 
 ### Rule 3 (untrusted text)
 
-The parser never filters, rewrites or interprets document text: the lease's hidden injection sentence comes through verbatim and is contained by Track D's passage tags. The only defence in B is structural: no request option or prompt depends on document content, and parse errors never echo document text.
+The parser never filters, rewrites or interprets document text: the lease's hidden injection sentence comes through verbatim and is contained by Track D's passage tags. The one exception (user's decision): NUL characters (`\u0000`) are removed from PDF and DOCX output (LlamaParse and `unpdf`), because Postgres text columns can't store them and they are never meaningful content; without this, `savePages` would fail, retry 3 times and end "processing failed". All other characters pass unchanged. TXT/MD keep rejecting NUL as `UnreadableFileError` (#81 path, a NUL there signals UTF-16). The only defence in B is structural: no request option or prompt depends on document content, and parse errors never echo document text.
 
 ### Issues decided
 
@@ -150,6 +150,7 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 - Request body is the same constant options for two different files; caching disabled flag present; no free-text option.
 - Delete is called after success, after job error and after timeout; a failed delete doesn't fail the parse; logs contain no filename or text (spy on the logger).
 - Page numbers from the recording are kept; empty pages dropped; all empty → `EmptyDocumentError`.
+- NUL in LlamaParse output and in fallback output → removed, rest of the text unchanged, parse succeeds.
 - Fallback on the real `fixtures/household-budget-2026.pdf` via `unpdf` (local): 3 pages, "142.8" on page 1, "287.4" on page 2, "6,601.89" on page 3, warnings `['tables_degraded']`.
 - `fixtures/lease-with-injection.pdf` via the fallback: the injection sentence is present verbatim (contained, not filtered).
 - TXT/MD as-is, page 1; `sourdough-recipe.md` keeps its table markdown; #81 BOM-less UTF-16 CJK → `UnreadableFileError`.
@@ -167,7 +168,7 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 
 **Pipeline (S2):** `FakeParser` with `tables_degraded` → version `ready` with `warnings: ['tables_degraded']` in `GET /documents/:id`; no warning → `[]`.
 
-**#25:** for the same `version_pages`, `reembed` chunks equal the pipeline's chunks (text, page, isTable, ordinal).
+**#25 (`apps/api/src/scripts/reembed.test.ts`):** for the same `version_pages`, `reembed` chunks equal the pipeline's chunks (text, page, isTable, ordinal).
 
 **Config (S3, S5):** key blank → no LlamaParse; parse timeout ≥ job timeout → startup refuses; boot key check: 401 → warning logged, API starts; no key → no call.
 
