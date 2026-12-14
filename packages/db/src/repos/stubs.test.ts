@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import * as db from '../index';
 
 const stubs = {
-  documents: ['deleteDocument'],
   versions: ['getVersionPages'],
 };
 

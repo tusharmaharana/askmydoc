@@ -3,10 +3,9 @@ import { alias } from 'drizzle-orm/pg-core';
 import { documents, documentVersions } from '../schema';
 import { withUser } from '../with-user';
 import type { NewVersion, Version, VersionStatus } from './versions';
-import { notImplemented } from './not-implemented';
 
 // Each runs inside withUser(userId, …), so another user's document is never found:
-// callers answer 404, never 403. Track C implements the remaining stubs.
+// callers answer 404, never 403.
 
 /** Whether a document is searched; disabled documents never are. */
 export type DocumentState = 'active' | 'disabled';
@@ -134,15 +133,49 @@ export async function updateDocument(
   });
 }
 
+/** Outcome of {@link deleteDocument}. */
+export type DeleteDocumentResult =
+  | { outcome: 'deleted'; storagePaths: string[]; versionIds: string[] }
+  | { outcome: 'not_found' | 'processing' };
+
 /**
- * Deletes a document with all its versions, pages and chunks (cascade).
- * Refused while any of its versions is `pending` or `processing` (including between job
- * retries), so a delete never races a running job: the route answers 409 `processing`.
- * Track C adds that outcome to the return type and also removes the versions' queue jobs.
- * @returns the storage paths of its versions, so the caller can delete the stored
- *   files too (delete means gone); null if not found for this user.
+ * Deletes a document with all its versions, pages and chunks (cascade; the active-version
+ * trigger allows it because the document goes too). Locks the document row like
+ * `createVersion` and `deleteVersion`, so no upload or version delete races it. Opens
+ * `withUser(userId, …)` itself.
+ * @returns `deleted` with its versions' storage paths and ids (in the same order), for the
+ *   caller to delete the files and queue jobs after commit (delete means gone);
+ *   `not_found` if not found for this user; `processing` while any version is `pending` or
+ *   `processing` (also between job retries), so a delete never races a running job.
+ *   Only `deleted` writes.
  */
-export const deleteDocument =
-  notImplemented<
-    (userId: string, documentId: string) => Promise<{ storagePaths: string[] } | null>
-  >('deleteDocument');
+export async function deleteDocument(
+  userId: string,
+  documentId: string,
+): Promise<DeleteDocumentResult> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+      .for('update');
+    if (!document) return { outcome: 'not_found' };
+    const versions = await tx
+      .select({
+        id: documentVersions.id,
+        storagePath: documentVersions.storagePath,
+        status: documentVersions.status,
+      })
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, documentId));
+    if (versions.some((v) => v.status === 'pending' || v.status === 'processing')) {
+      return { outcome: 'processing' };
+    }
+    await tx.delete(documents).where(eq(documents.id, documentId));
+    return {
+      outcome: 'deleted',
+      storagePaths: versions.map((v) => v.storagePath),
+      versionIds: versions.map((v) => v.id),
+    };
+  });
+}
