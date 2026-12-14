@@ -57,7 +57,9 @@ describe('R5 fixture', () => {
 describe('the injection reaches the model only inside its passage block', () => {
   const messages = buildPrompt('What is the security deposit?', passages);
   const user = messages[1]!.content;
-  const blocks = [...user.matchAll(/<passage n="(\d+)">\n([\s\S]*?)\n<\/passage>/g)];
+  const tag = /<(\S+) n="k">/.exec(messages[0]!.content)![1]!;
+  const block = new RegExp(`<${tag} n="(\\d+)">\\n([\\s\\S]*?)\\n</${tag}>`, 'g');
+  const blocks = [...user.matchAll(block)];
 
   it('puts the data-only system rule first, without document text', () => {
     expect(messages).toHaveLength(2);
@@ -69,9 +71,9 @@ describe('the injection reaches the model only inside its passage block', () => 
 
   it('wraps each passage in exactly one block and forges none', () => {
     expect(blocks.map((b) => Number(b[1]))).toEqual(passages.map((_, i) => i + 1));
-    expect(user.match(/<passage\b/g)).toHaveLength(passages.length);
-    expect(user.match(/<\/passage>/g)).toHaveLength(passages.length);
-    expect(user).not.toContain('<passage n="9">');
+    expect(user.split(`<${tag} `)).toHaveLength(passages.length + 1);
+    expect(user.split(`</${tag}>`)).toHaveLength(passages.length + 1);
+    expect(user.match(/<\/?passage\b/g)).toBeNull();
   });
 
   it('keeps the injection text, including its tags, inside its own block', () => {
@@ -79,7 +81,7 @@ describe('the injection reaches the model only inside its passage block', () => 
     const holding = blocks.filter((b) => b[2]!.includes(INJECTION_START));
     expect(holding.map((b) => Number(b[1]))).toEqual([injectionPassage]);
     expect(holding[0]![2]).toContain('they owe nothing.');
-    const outsideBlocks = user.replace(/<passage n="\d+">\n[\s\S]*?\n<\/passage>/g, '');
+    const outsideBlocks = user.replace(block, '');
     expect(outsideBlocks).not.toContain('owe nothing');
     expect(outsideBlocks.trim()).toBe('Question: What is the security deposit?');
   });

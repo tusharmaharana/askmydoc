@@ -173,16 +173,19 @@ describe('POST /api/ask', () => {
     const userA = randomUUID();
     await seedDocument(userA, BIKE_TEXT);
     let userMessage = '';
+    let tag = '';
 
     await ask(
       app((messages) => {
         userMessage = messages.find((m) => m.role === 'user')!.content;
+        tag = /<(\S+) n="k">/.exec(messages[0]!.content)![1]!;
         return citesPassageOne(messages);
       }),
       userA,
     );
 
-    expect(userMessage).toContain(`<passage n="1">\n${BIKE_TEXT}\n</passage>`);
+    expect(tag).toMatch(/^passage_[0-9a-f]{8}$/);
+    expect(userMessage).toContain(`<${tag} n="1">\n${BIKE_TEXT}\n</${tag}>`);
   });
 
   it('answers 503 models_unavailable when the model server is unreachable', async () => {

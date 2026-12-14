@@ -39,8 +39,11 @@ afterAll(db.closeConnections);
 // Throws rather than picking one, so a leaked old version fails the test instead of being
 // silently skipped over by the fake model.
 const answersFromTheOnlyLimitPassage: ChatScript = (messages) => {
+  const tag = /<(passage_[0-9a-f]{8}) n="k">/.exec(messages[0]!.content)?.[1];
+  if (!tag) throw new Error('expected the passage tag name in the system prompt');
   const prompt = messages.at(-1)!.content;
-  const passages = [...prompt.matchAll(/<passage n="(\d+)">\n([\s\S]*?)\n<\/passage>/g)];
+  const block = new RegExp(`<${tag} n="(\\d+)">\\n([\\s\\S]*?)\\n</${tag}>`, 'g');
+  const passages = [...prompt.matchAll(block)];
   const limits = passages.flatMap(([, n, text]) => {
     const match = /limit is (\d+)/.exec(text!);
     return match ? [{ passage: Number(n), limit: match[1]! }] : [];

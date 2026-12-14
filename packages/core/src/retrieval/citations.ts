@@ -11,9 +11,10 @@ export const MIN_QUOTE_CHARS = 15;
  * so a verbatim quote matches its source.
  */
 export function normaliseForMatch(text: string): string {
+  // Ignorables go first: a CGJ between a letter and its mark ("e\u034f\u0301") blocks composition.
   return text
-    .normalize('NFKC')
     .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .normalize('NFKC')
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
     .replace(/[‐‑‒–—―−]/g, '-')

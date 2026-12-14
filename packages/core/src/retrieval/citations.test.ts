@@ -34,6 +34,10 @@ describe('normaliseForMatch', () => {
   it('drops invisible format characters such as soft hyphens and zero-width spaces', () => {
     expect(normaliseForMatch('main\u00adtenance zero\u200bwidth')).toBe('maintenance zerowidth');
   });
+
+  it('drops a CGJ between a letter and its mark before composing, so it matches the composed form', () => {
+    expect(normaliseForMatch('caf\u0065\u034f\u0301')).toBe(normaliseForMatch('caf\u00e9'));
+  });
 });
 
 describe('validateCitations', () => {
