@@ -1,6 +1,6 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { chunks, documents, documentVersions } from '../schema';
-import { withUser } from '../with-user';
+import { type Tx, withUser } from '../with-user';
 
 /** A retrieved chunk with what a citation needs. */
 export interface SearchHit {
@@ -29,37 +29,58 @@ export async function searchChunks(
   _queryText: string,
   limit: number,
 ): Promise<SearchHit[]> {
-  // Ordering by the bare distance expression (not by score) lets the HNSW index serve it.
-  const distance = sql<number>`${chunks.embedding} <=> ${JSON.stringify(queryEmbedding)}::vector`;
   return withUser(userId, async (tx) => {
-    const rows = await tx
-      .select({
-        chunkId: chunks.id,
-        documentId: documents.id,
-        documentTitle: documents.title,
-        versionId: chunks.versionId,
-        versionNo: documentVersions.versionNo,
-        page: chunks.page,
-        isTable: chunks.isTable,
-        text: chunks.text,
-        distance: distance.mapWith(Number),
-      })
-      .from(chunks)
-      .innerJoin(
-        documentVersions,
-        and(eq(documentVersions.id, chunks.versionId), eq(documentVersions.userId, userId)),
-      )
-      .innerJoin(
-        documents,
-        and(
-          eq(documents.activeVersionId, chunks.versionId),
-          eq(documents.state, 'active'),
-          eq(documents.userId, userId),
-        ),
-      )
-      .where(eq(chunks.userId, userId))
-      .orderBy(distance)
-      .limit(limit);
-    return rows.map(({ distance, ...hit }) => ({ ...hit, score: 1 - distance }));
+    const candidates = await searchVectorCandidates(tx, userId, queryEmbedding, limit);
+    return candidates.map(({ similarity, ...hit }) => ({ ...hit, score: similarity }));
   });
+}
+
+/** A vector candidate: a hit before fusion, with its cosine similarity to the query. */
+export type CandidateRow = Omit<SearchHit, 'score'> & { similarity: number };
+
+/**
+ * The `count` chunks in the user's search scope closest to `queryEmbedding`, closest first
+ * (ties by chunk id), `similarity` = 1 - cosine distance. Chunks with no embedding are
+ * excluded. Runs in `tx`, which must come from withUser(userId, …).
+ * Exported for tests; callers use searchChunks.
+ */
+export async function searchVectorCandidates(
+  tx: Tx,
+  userId: string,
+  queryEmbedding: number[],
+  count: number,
+): Promise<CandidateRow[]> {
+  // HNSW stops after ef_search neighbours and filters afterwards, so when the closest chunks
+  // are out of scope (old versions, disabled documents) it would return too few or none.
+  // Iterative scan keeps searching until `count` rows pass the filter (#63).
+  await tx.execute(sql`set local hnsw.iterative_scan = relaxed_order`);
+  const target = sql`${JSON.stringify(queryEmbedding)}::vector`;
+  // relaxed_order may return rows slightly out of order, so pgvector's documented pattern
+  // re-sorts a materialized CTE. Inside it, the bare distance expression lets HNSW serve it.
+  const rows = await tx.execute<CandidateRow & { distance: number }>(sql`
+    with nearest as materialized (
+      select
+        ${chunks.id} as "chunkId",
+        ${documents.id} as "documentId",
+        ${documents.title} as "documentTitle",
+        ${chunks.versionId} as "versionId",
+        ${documentVersions.versionNo} as "versionNo",
+        ${chunks.page} as "page",
+        ${chunks.isTable} as "isTable",
+        ${chunks.text} as "text",
+        ${chunks.embedding} <=> ${target} as "distance"
+      from ${chunks}
+      join ${documentVersions}
+        on ${documentVersions.id} = ${chunks.versionId} and ${documentVersions.userId} = ${userId}
+      join ${documents}
+        on ${documents.activeVersionId} = ${chunks.versionId}
+        and ${documents.state} = 'active'
+        and ${documents.userId} = ${userId}
+      where ${chunks.userId} = ${userId} and ${chunks.embedding} is not null
+      order by ${chunks.embedding} <=> ${target}
+      limit ${count}
+    )
+    select * from nearest order by "distance", "chunkId"
+  `);
+  return rows.map(({ distance, ...row }) => ({ ...row, similarity: 1 - Number(distance) }));
 }

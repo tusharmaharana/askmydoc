@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
 import { saveChunks, type EmbeddedChunk } from './chunks-write';
 import { createDocumentWithVersion } from './documents';
-import { searchChunks } from './search';
+import { truncateUserData } from '../test-support';
+import { type Tx, withUser } from '../with-user';
+import { searchChunks, searchVectorCandidates } from './search';
 import { getEmbeddingConfig } from './system';
 import { activateVersion, createVersion, setVersionStatus } from './versions';
 
@@ -150,9 +152,7 @@ describe('searchChunks', () => {
     await activeDocument(userId, 'Enabled', [chunk(0, 'enabled', vec({ 1: 1 }))]);
     await ownerDb().execute(sql`update documents set state = 'disabled' where id = ${documentId}`);
 
-    expect((await searchChunks(userId, query, '', 10)).map((hit) => hit.text)).toEqual([
-      'enabled',
-    ]);
+    expect((await searchChunks(userId, query, '', 10)).map((hit) => hit.text)).toEqual(['enabled']);
   });
 
   it("never returns another user's chunks", async () => {
@@ -166,5 +166,101 @@ describe('searchChunks', () => {
 
   it('returns nothing for a user with no documents', async () => {
     expect(await searchChunks(await newUser(), query, '', 10)).toEqual([]);
+  });
+});
+
+describe('searchVectorCandidates', () => {
+  // Wraps tx so the test can EXPLAIN the exact query searchVectorCandidates sent.
+  function recordingTx(tx: Tx, statements: SQL[]): Tx {
+    return new Proxy(tx, {
+      get(target, property) {
+        if (property === 'execute') {
+          return (query: SQL) => {
+            statements.push(query);
+            return target.execute(query);
+          };
+        }
+        const value: unknown = Reflect.get(target, property);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  }
+
+  it('returns in-scope chunks even when more than ef_search closer chunks are out of scope', async () => {
+    // Truncating gives the HNSW index an empty graph. Chunks left by earlier runs at these
+    // same positions are duplicates the graph links poorly, which can leave this run's
+    // chunks unreachable or reachable, whatever the iterative scan setting.
+    await truncateUserData();
+    const userId = await newUser();
+    const otherId = await newUser();
+    // Out-of-scope chunks lie between the query and the in-scope chunk, so all 60 are closer
+    // and stay linked to it in the graph. Exact duplicates of the query would not do: HNSW
+    // links duplicates poorly, so a search reaches only a few of them and finds the in-scope
+    // chunk within ef_search even without iterative scan.
+    let placed = 0;
+    const closer = (count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        placed += 1;
+        return chunk(i, `out of scope ${placed}`, vec({ 0: 1, 1: (0.2 * placed) / 61 }));
+      });
+    const { documentId } = await activeDocument(userId, 'Mine', [
+      chunk(0, 'in scope', vec({ 0: 1, 1: 0.2 })),
+    ]);
+    const inactive = await createVersion(userId, { documentId, ...newVersionFields() });
+    await readyVersion(userId, inactive!.id, closer(40));
+    const disabled = await activeDocument(userId, 'Disabled', closer(10));
+    await ownerDb().execute(
+      sql`update documents set state = 'disabled' where id = ${disabled.documentId}`,
+    );
+    await activeDocument(otherId, 'Theirs', closer(10));
+
+    const { hits, plan } = await withUser(userId, async (tx) => {
+      // Rules out every plan but the HNSW index, so the test exercises its ef_search cut-off.
+      await tx.execute(sql`set local enable_seqscan = off`);
+      await tx.execute(sql`set local enable_sort = off`);
+      const statements: SQL[] = [];
+      const hits = await searchVectorCandidates(recordingTx(tx, statements), userId, query, 5);
+      const plan = await tx.execute(sql`explain ${statements.at(-1)!}`);
+      return { hits, plan: JSON.stringify(plan) };
+    });
+
+    expect(plan).toContain('chunks_embedding_idx');
+    expect(hits.map((hit) => hit.text)).toEqual(['in scope']);
+  });
+
+  it('returns vector candidates in distance order', async () => {
+    const userId = await newUser();
+    await activeDocument(userId, 'Doc', [
+      chunk(0, 'fourth', vec({ 0: 1, 1: 1 })),
+      chunk(1, 'first', vec({ 0: 1 })),
+      chunk(2, 'fifth', vec({ 0: 1, 1: 2 })),
+      chunk(3, 'third', vec({ 0: 1, 1: 0.5 })),
+      chunk(4, 'second', vec({ 0: 1, 1: 0.2 })),
+    ]);
+
+    const candidates = await withUser(userId, (tx) => searchVectorCandidates(tx, userId, query, 5));
+
+    expect(candidates.map((hit) => hit.text)).toEqual([
+      'first',
+      'second',
+      'third',
+      'fourth',
+      'fifth',
+    ]);
+    const similarities = candidates.map((hit) => hit.similarity);
+    expect(similarities[0]).toBeCloseTo(1, 5);
+    expect(similarities).toEqual([...similarities].sort((a, b) => b - a));
+  });
+
+  it('never returns a chunk with a null embedding', async () => {
+    const userId = await newUser();
+    const { versionId } = await activeDocument(userId, 'Doc', [chunk(0, 'broken', vec({ 0: 1 }))]);
+    await ownerDb().execute(
+      sql`update chunks set embedding = null where version_id = ${versionId}`,
+    );
+
+    expect(await withUser(userId, (tx) => searchVectorCandidates(tx, userId, query, 5))).toEqual(
+      [],
+    );
   });
 });
