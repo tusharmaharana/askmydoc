@@ -4,7 +4,7 @@ import { FakeChatModel, type ChatScript } from '../fakes/chat';
 import { FakeEmbedder } from '../fakes/embedder';
 import type { ChatMessage, Embedder } from '../interfaces';
 import { ModelsUnavailableError } from '../models/openai-compatible';
-import { answerQuestion, MIN_SCORE, quoteOf, type Passage, type SearchPassages } from './answer';
+import { answerQuestion, MIN_SCORE, type Passage, type SearchPassages } from './answer';
 
 const USER = '00000000-0000-4000-8000-000000000001';
 
@@ -264,29 +264,5 @@ describe('answerQuestion', () => {
     const down = new ModelsUnavailableError('down');
     const embedder: Embedder = { dim: 8, model: 'down', embed: () => Promise.reject(down) };
     await expect(setup({ embedder }).ask()).rejects.toBe(down);
-  });
-});
-
-describe('quoteOf', () => {
-  it('keeps a short text whole, trimmed', () => {
-    expect(quoteOf('  short text \n')).toBe('short text');
-  });
-
-  it('cuts a long text at the last word boundary within 300 characters', () => {
-    const text = `${'word '.repeat(70)}tail`;
-    const quote = quoteOf(text);
-    expect(quote.length).toBeLessThanOrEqual(300);
-    expect(quote.length).toBeGreaterThan(290);
-    expect(quote.endsWith('word')).toBe(true);
-    expect(text.startsWith(quote)).toBe(true);
-  });
-
-  it('keeps a word ending exactly at 300 characters', () => {
-    const text = `${'a'.repeat(300)} more`;
-    expect(quoteOf(text)).toBe('a'.repeat(300));
-  });
-
-  it('hard-cuts a text with no boundary', () => {
-    expect(quoteOf('x'.repeat(400))).toBe('x'.repeat(300));
   });
 });
