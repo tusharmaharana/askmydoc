@@ -58,9 +58,9 @@ Tracks C and D are merged and tracks run one after another, so no other session 
 
 - **S1 — `DocumentParser.parse` returns `ParsedDocument`** (`packages/core/src/interfaces.ts`, `fakes/parser.ts`): `type ParsedDocument = { pages: ParsedPage[]; warnings: VersionWarning[] }`, `type VersionWarning = 'tables_degraded'`. `FakeParser` takes pages and optional warnings. Explicit and type-checked; new warnings need no further interface change.
 - **S2 — the pipeline stores warnings** (`packages/core/src/pipeline/process-version.ts`): `ProcessVersionDeps.setVersionStatus`'s `details` gains `warnings?: string[]`; the run saves `pages`, and the `ready` write passes `{ warnings }`. The repo already writes them. Its imports of the parser errors move to `parser/errors.ts` (#81).
-- **S3 — config** (`packages/core/src/config`, `.env.example`): optional `LLAMA_CLOUD_API_KEY` (blank = no key) and `LLAMA_PARSE_TIMEOUT_MS` (default 300000). Startup refuses a parse timeout that isn't below `JOB_TIMEOUT_MS`, so a parse can't eat the whole attempt. `.env.example` gets both without values.
+- **S3 — config** (`packages/core/src/config`, `.env.example`): optional `LLAMA_CLOUD_API_KEY` (blank = no key) and `LLAMA_PARSE_TIMEOUT_MS` (default 300000). The comparison with `JOB_TIMEOUT_MS` (so a parse can't eat the whole attempt) is in S5. `.env.example` gets both without values.
 - **S4 — upload accepts every parsed type** (`apps/api/src/documents/upload.ts`): `ACCEPTED_MIMES` becomes PDF, DOCX, TXT, MD (#117). DOCX is accepted even without a key; it then fails in processing with "unsupported file type", so the API doesn't need to know about parser config.
-- **S5 — wiring** (`apps/api/src/server.ts`): `parser: createParser(config)` instead of `new TextParser()`.
+- **S5 — wiring** (`apps/api/src/server.ts`): `parser: createParser(config)` instead of `new TextParser()`; the boot check that `LLAMA_PARSE_TIMEOUT_MS` is below `readJobTimeoutMs(env)` (both are known only here), refusing to start otherwise; and the non-blocking boot key check below. *My call (builder check): S3 holds the config fields, the comparison lives in S5.*
 
 **Test-only lane exception** (same pattern as Tracks C and D): B may add `apps/api/src/ask/r4-tables.test.ts` and `apps/api/src/documents/*.test.ts` cases for MD/PDF/DOCX upload, and may update, in the commit that breaks them, tests outside its lane that build `FakeParser` or assert on `parse`'s return (e.g. `fakes/fakes.test.ts`, `pipeline/process-version.test.ts`, api tests). No production file outside B's lane beyond S1–S5.
 
@@ -94,7 +94,10 @@ A permanent fallback error (e.g. `unpdf` can't open the PDF) → `UnreadableFile
 - Poll the job status with backoff (1 s, growing to 10 s) until success, error status, or the deadline `LLAMA_PARSE_TIMEOUT_MS` (default 5 min, measured from upload). The whole call takes an `AbortSignal` from the deadline, so no request outlives it.
 - Fetch the result as JSON with per-page markdown; map to `ParsedPage { page, markdown }`, page numbers as LlamaParse gives them (from 1). Empty pages dropped. For DOCX, the pages LlamaParse returns are kept as given; if it returns none with numbers, all text is page 1.
 - **Delete after fetch (rule 5):** after the result is read (or the job fails or times out), best-effort delete of the uploaded file/job via the API. The builder confirms which delete endpoints exist today and records them in the module's comment. A failed delete is logged with the job id and HTTP status only and doesn't fail the parse. The job id is never stored in our database.
-- Logs: job id, HTTP status, elapsed time. Never filename, text or response body.
+- **If no delete exists, or only part can be deleted (user's decision):** LlamaParse still ships, with caching disabled as the defence; the README (spec F, wording in B's PR) states that LlamaIndex may keep a copy for its retention period and that this is the cost of opting in with a key. Whatever delete exists is called.
+- **Boot key check (user's decision):** when a key is set, the API makes one authenticated call that sends no document (e.g. a job list or account endpoint) at boot; a 401/403 logs a loud warning ("LlamaParse key rejected; PDFs fall back to local text, DOCX fails") and the API still starts. Network errors log a softer warning. There is one warning value, `tables_degraded`; no new `VersionWarning`, no contract or UI change. Runs from S5's wiring via a `checkLlamaParseKey()` exported by the parser.
+- **DOCX retries:** a retryable DOCX failure goes through the queue's existing 3 attempts; worst case about three uploads and 15 minutes of worker time, each attempt deleting its own upload. Accepted; changing queue retries is outside B's lane. *My call (builder check).*
+- Logs go through an injected `log` function (default `console`), so tests spy on it. Logs: job id, HTTP status, elapsed time. Never filename, text or response body.
 
 ### Local PDF fallback (`parser/pdf-text-parser.ts`)
 
@@ -138,7 +141,7 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 
 ## Testing (rule 7: no network; `FakeParser`, `FakeEmbedder`, `FakeChatModel`, inline queue, fake HTTP server)
 
-**Recorded response.** `packages/core/src/parser/__fixtures__/llamaparse-household-budget.json`: the result JSON (per-page markdown) for `fixtures/household-budget-2026.pdf`. The user records it once by hand with a real key (steps in the fixtures README) and checks it holds nothing beyond the made-up fixture content. Until then, the builder writes it by hand from the PDF's content in the same shape, so B isn't blocked. A DOCX recording for `dishwasher-warranty.docx` follows the same rule.
+**Recorded response.** `packages/core/src/parser/__fixtures__/llamaparse-household-budget.json`: the result JSON (per-page markdown) for `fixtures/household-budget-2026.pdf`. The user records it once by hand with a real key (steps in the fixtures README) and checks it holds nothing beyond the made-up fixture content. Until then, the builder writes it by hand from the PDF's content in the same shape, so B isn't blocked. DOCX is tested with synthetic server responses only (routing, pages kept, no page numbers → page 1); a DOCX recording is optional and blocks nothing. *My call (builder check).*
 
 **Fake LlamaParse server.** `http.createServer` on port 0 implementing upload, status and result (and delete) endpoints, with scripts: immediate success; pending → success; never finishes (deadline, with a short test timeout); 5xx; 429; 401; job error status; malformed JSON; delete fails.
 
@@ -166,7 +169,7 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 
 **#25:** for the same `version_pages`, `reembed` chunks equal the pipeline's chunks (text, page, isTable, ordinal).
 
-**Config (S3):** key blank → no LlamaParse; parse timeout ≥ job timeout → startup refuses.
+**Config (S3, S5):** key blank → no LlamaParse; parse timeout ≥ job timeout → startup refuses; boot key check: 401 → warning logged, API starts; no key → no call.
 
 ## Approaches considered
 
