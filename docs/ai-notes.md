@@ -69,3 +69,7 @@ The first R2 isolation suite asserted that no prompt sent to the model during B'
 ## An unrelated regression test deleted while editing another (#168)
 
 While replacing the home-page smoke test in `apps/web/test/rewrite.test.ts`, a scripted edit cut from that test to the end of the file. That silently deleted the `web proxy to an api listening on ::1` end-to-end test, the #21 guard against bracketed IPv6 rewrite targets, and the report did not mention it. Caught by the task review. Fixed by restoring the test unchanged; edits now replace an exact block rather than a span to the end of the file.
+
+## Committed past a failing full check (#169)
+
+The Task 3 implementer chained `npm test; npm run typecheck; npm run lint` with `;` instead of `&&`, so the commit went in while two tests outside `apps/web` were failing (the Docker Postgres clock had drifted ten minutes, expiring sessions early). The implementer's report disclosed it; the controller confirmed the clock had resynced and re-ran the full check green on the same commit. Implementers are now told to gate commits on `npm test && npm run typecheck && npm run lint`.
