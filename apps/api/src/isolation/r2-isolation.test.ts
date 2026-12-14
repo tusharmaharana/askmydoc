@@ -179,7 +179,7 @@ describe('route-list guard', () => {
 
   const appFile = new URL('../app.ts', import.meta.url);
 
-  // Whole calls, not first lines, so a Prettier-wrapped mount or route is still scanned.
+  // Matches whole calls rather than lines, because Prettier wraps long mounts across lines.
   function appCalls() {
     const source = readFileSync(appFile, 'utf8');
     const routerImports = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(.+?)';/g)].flatMap(
@@ -188,6 +188,7 @@ describe('route-list guard', () => {
     );
     const calls = [...source.matchAll(/\bapp\.(\w+)\(([\s\S]*?)\);/g)].map(([, method, args]) => ({
       method: method!,
+      args: args!,
       path: /^\s*(['"`])(.*?)\1/.exec(args!)?.[2] ?? '',
       router: /(create\w+Router)\(/.exec(args!)?.[1],
     }));
@@ -229,9 +230,24 @@ describe('route-list guard', () => {
     ).toEqual([...routerImports.keys()].sort());
   });
 
-  it('app.ts has no direct routes with id params', () => {
-    const withParams = appCalls().calls.filter(({ path }) => path.includes(':'));
-    expect(withParams.map(({ method, path }) => `${method} ${path}`)).toEqual([]);
+  // Catches id routes on a router built inline, in a variable, or in a direct app route.
+  it('app.ts has no id path literals', () => {
+    const source = readFileSync(appFile, 'utf8');
+    expect(source.match(/(['"`])[^'"`\n]*\/:[^'"`\n]*\1/g) ?? []).toEqual([]);
+  });
+
+  it('app.ts direct routes have literal paths', () => {
+    const verbs = new Set(['get', 'post', 'put', 'patch', 'delete', 'all']);
+    const unscanned = appCalls().calls.filter(({ method, path }) => verbs.has(method) && !path);
+    expect(unscanned.map(({ method, args }) => `${method}(${args})`)).toEqual([]);
+  });
+
+  // A mount takes a path plus a router; only create*Router mounts are scanned for id routes.
+  it('app.ts mounts only create*Router routers under a path', () => {
+    const unscanned = appCalls().calls.filter(
+      ({ method, args, router }) => method === 'use' && !router && args.includes(','),
+    );
+    expect(unscanned.map(({ args }) => `use(${args})`)).toEqual([]);
   });
 
   it('app.ts mounts no other router with id routes', () => {
