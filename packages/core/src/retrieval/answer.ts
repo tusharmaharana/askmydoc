@@ -4,7 +4,7 @@ import { validateCitations } from './citations';
 import { buildPrompt } from './prompt';
 import { parseReply } from './reply';
 
-/** Below this top similarity the question counts as unanswered without asking the model. Track D tunes it. */
+/** Below this best vector similarity the question counts as unanswered without asking the model. Track D tunes it. */
 export const MIN_SCORE = 0.35;
 export const TOP_K = 5;
 const QUOTE_CHARS = 300;
@@ -17,17 +17,22 @@ export interface Passage {
   versionNo: number;
   page: number;
   text: string;
+  /** Cosine similarity of this passage to the question embedding. */
+  similarity: number;
   /** Higher is more relevant; hits arrive most relevant first. */
   score: number;
 }
 
-/** Searches only `userId`'s search scope, most relevant first; the db's `searchChunks` in production. */
+/**
+ * Searches only `userId`'s search scope; the db's `searchChunks` in production. `hits` come
+ * most relevant first; `bestSimilarity` is the highest vector similarity found (null if none).
+ */
 export type SearchPassages = (
   userId: string,
   queryEmbedding: number[],
   queryText: string,
   limit: number,
-) => Promise<Passage[]>;
+) => Promise<{ hits: Passage[]; bestSimilarity: number | null }>;
 
 export interface AnswerDeps {
   embedder: Embedder;
@@ -45,9 +50,12 @@ export async function answerQuestion(
   deps: AnswerDeps,
 ): Promise<AskResponse> {
   const [vector] = await deps.embedder.embed([question]);
-  const hits = await deps.search(userId, vector!, question, TOP_K);
-  // Negated >= so a NaN score (e.g. from a zero-length vector) refuses instead of slipping past.
-  if (hits.length === 0 || !(hits[0]!.score >= MIN_SCORE)) return refuse('no_evidence');
+  const { hits, bestSimilarity } = await deps.search(userId, vector!, question, TOP_K);
+  // Gated on vector similarity, not the fused score, so a keyword match alone never lets a
+  // question through. Negated >= so a NaN (e.g. from a zero-length vector) refuses too.
+  if (hits.length === 0 || bestSimilarity === null || !(bestSimilarity >= MIN_SCORE)) {
+    return refuse('no_evidence');
+  }
 
   const reply = await deps.chat.complete(buildPrompt(question, hits), {
     temperature: 0,

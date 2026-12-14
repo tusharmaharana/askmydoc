@@ -10,7 +10,8 @@ function passage(n: number, text: string): Passage {
     versionNo: n,
     page: n * 10,
     text,
-    score: 0.9,
+    similarity: 0.9,
+    score: 0.03,
   };
 }
 

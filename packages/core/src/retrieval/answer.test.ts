@@ -16,17 +16,24 @@ function passage(n: number, overrides: Partial<Passage> = {}): Passage {
     versionNo: n,
     page: n,
     text: `Passage number ${n} text.`,
-    score: 0.9 - n * 0.01,
+    similarity: 0.9 - n * 0.01,
+    score: 1 / (60 + n),
     ...overrides,
   };
 }
 
 function setup({
   hits = [passage(1), passage(2), passage(3)],
+  bestSimilarity = hits.length > 0 ? 0.9 : null,
   reply = () => reply1('From passage two.', [{ passage: 2, quote: 'Passage number 2 text' }]),
   embedder = new FakeEmbedder(8) as Embedder,
-}: { hits?: Passage[]; reply?: ChatScript; embedder?: Embedder } = {}) {
-  const search = vi.fn<SearchPassages>(() => Promise.resolve(hits));
+}: {
+  hits?: Passage[];
+  bestSimilarity?: number | null;
+  reply?: ChatScript;
+  embedder?: Embedder;
+} = {}) {
+  const search = vi.fn<SearchPassages>(() => Promise.resolve({ hits, bestSimilarity }));
   const script = vi.fn(reply);
   const deps = { embedder, chat: new FakeChatModel(script), search };
   return {
@@ -59,15 +66,15 @@ describe('answerQuestion', () => {
     expect(script).not.toHaveBeenCalled();
   });
 
-  it('refuses with no_evidence when the top score is below MIN_SCORE', async () => {
+  it('refuses with no_evidence when the best similarity is below MIN_SCORE', async () => {
     expect(MIN_SCORE).toBe(0.35);
-    const { ask, script } = setup({ hits: [passage(1, { score: 0.34 })] });
+    const { ask, script } = setup({ bestSimilarity: 0.34 });
     expect(await ask()).toEqual(refusal('no_evidence'));
     expect(script).not.toHaveBeenCalled();
   });
 
-  it('refuses with no_evidence when the top score is not a number', async () => {
-    const { ask, script } = setup({ hits: [passage(1, { score: Number.NaN })] });
+  it('refuses with no_evidence when the best similarity is not a number', async () => {
+    const { ask, script } = setup({ bestSimilarity: Number.NaN });
     expect(await ask()).toEqual(refusal('no_evidence'));
     expect(script).not.toHaveBeenCalled();
   });

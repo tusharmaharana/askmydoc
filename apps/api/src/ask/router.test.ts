@@ -107,6 +107,30 @@ describe('POST /api/ask', () => {
     });
   });
 
+  it('refuses a user with no documents without calling the model', async () => {
+    const userId = randomUUID();
+    await ensureUser(userId);
+    let chatCalls = 0;
+
+    const res = await ask(
+      app(() => {
+        chatCalls += 1;
+        return '{}';
+      }),
+      userId,
+      { question: 'How often should I oil the bike chain?' },
+    );
+
+    expect(res.status).toBe(200);
+    expect(AskResponse.parse(res.body)).toEqual({
+      answer: '',
+      citations: [],
+      refused: true,
+      reason: 'no_evidence',
+    });
+    expect(chatCalls).toBe(0);
+  });
+
   it('refuses when the only citation quotes text absent from the stored chunk', async () => {
     const userA = randomUUID();
     await seedDocument(userA, BIKE_TEXT);

@@ -66,7 +66,7 @@ async function upload(s: StartedServer, userId: string, path: string, text: stri
 
 async function search(userId: string) {
   const [queryEmbedding] = await embedder.embed([QUERY]);
-  const hits = await db.searchChunks(userId, queryEmbedding!, QUERY, 50);
+  const { hits } = await db.searchChunks(userId, queryEmbedding!, QUERY, 50);
   return hits.map((hit) => ({ versionId: hit.versionId, text: hit.text }));
 }
 
