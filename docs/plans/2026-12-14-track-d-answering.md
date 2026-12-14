@@ -38,13 +38,13 @@
 - Test: `packages/db/src/repos/search.test.ts`
 
 **Interfaces:**
-- Produces: `searchVectorCandidates(tx: Tx, userId: string, queryEmbedding: number[], count: number): Promise<CandidateRow[]>` (exported, docstring "exported for tests; callers use searchChunks"), where `CandidateRow = Omit<SearchHit, 'score'> & { similarity: number }`, ordered by distance ascending. `Tx` is exported by `packages/db/src/with-user.ts`. `searchChunks` keeps its current behaviour (vector-only, `score = similarity`) on top of it.
+- Produces: `searchVectorCandidates(tx: Tx, userId: string, queryEmbedding: number[], count: number): Promise<CandidateRow[]>` (exported, docstring "exported for tests; callers use searchChunks"), where `CandidateRow = Omit<SearchHit, 'score'> & { similarity: number }`, ordered by distance ascending. `Tx` is exported by `packages/db/src/with-user.ts`. `searchChunks` keeps its current behaviour and exact return shape (vector-only, `score = similarity`, `similarity` stripped from returned hits) on top of it.
 
-- [ ] **Step 1: Failing test** `it('returns in-scope chunks even when more than ef_search closer chunks are out of scope')`: create user A's active doc with one chunk at `vec({0: 1, 1: 0.2})`; create 60 out-of-scope chunks exactly at `vec({0: 1})` (30 under another user's active doc, 30 on an inactive version of A's doc). Call `withUser(A, async (tx) => { await tx.execute(sql\`set local enable_seqscan = off\`); return searchVectorCandidates(tx, A, query, 5); })`. Expect length 1 and its text to be A's chunk.
+- [ ] **Step 1: Failing test** `it('returns in-scope chunks even when more than ef_search closer chunks are out of scope')`: create user A's active doc with one chunk at `vec({0: 1, 1: 0.2})`; create 60 out-of-scope chunks exactly at `vec({0: 1})`, **most of them under user A** (40 on inactive versions of A's doc, 10 on A's disabled doc, 10 under another user) so the `user_id` btree isn't selective. Call `withUser(A, async (tx) => { await tx.execute(sql\`set local enable_seqscan = off\`); await tx.execute(sql\`set local enable_sort = off\`); return searchVectorCandidates(tx, A, query, 5); })`. Expect length 1 and its text to be A's chunk. In the same setup, assert `EXPLAIN` of the candidate query (run in that transaction) contains `chunks_embedding_idx`, so the test is known to exercise HNSW.
 - [ ] **Step 2:** Run `npx vitest run packages/db/src/repos/search.test.ts` → FAIL (function not exported).
-- [ ] **Step 3: Implement** `searchVectorCandidates`: inside the given `tx`, `set local hnsw.iterative_scan = relaxed_order`, then the existing joined query as a `materialized` CTE ordered by bare `embedding <=> $vec` with `limit count`, re-selected `order by distance` (pgvector's pattern for relaxed order). Exclude `embedding is null`. `searchChunks` calls it within its `withUser`.
+- [ ] **Step 3: Implement** `searchVectorCandidates`: inside the given `tx`, `set local hnsw.iterative_scan = relaxed_order`, then the existing joined query as a `materialized` CTE ordered by bare `embedding <=> $vec` with `limit count`, re-selected `order by distance` (pgvector's pattern for relaxed order). Exclude `embedding is null`. Order (both in the CTE's outer re-sort) by distance, then `chunks.id`, so ties are deterministic. `searchChunks` calls it within its `withUser`.
 - [ ] **Step 4:** Run the test → PASS. Temporarily delete the `set local hnsw.iterative_scan` line, run → must FAIL (0 hits); restore. Note this in the commit body.
-- [ ] **Step 5:** Add `it('returns vector candidates in distance order')` (5 chunks at increasing distance, relaxed scan on) → PASS.
+- [ ] **Step 5:** Add `it('returns vector candidates in distance order')` (5 chunks at increasing distance) and `it('never returns a chunk with a null embedding')` (only chunk set to null via `ownerDb`: `update chunks set embedding = null where id = …`) → PASS.
 - [ ] **Step 6:** Full checks, commit `fix: keep in-scope hits under HNSW filtering with iterative scan (#63)`.
 
 ### Task 2: #79 — input validation and passage-tag hardening
@@ -58,7 +58,7 @@
 **Interfaces:**
 - Produces: `buildPrompt(question: string, passages: { text: string }[]): ChatMessage[]`, `neutraliseTags(text: string): string` in `prompt.ts`.
 
-- [ ] **Step 1: Failing tests (db)**: `searchChunks` with `limit` 0, 51, 2.5 → rejects `RangeError`; embedding containing `NaN` or `Infinity` → rejects `RangeError`; embedding of length `dim - 1` → rejects (Postgres dimension error, any error); a chunk whose `embedding` is set to null via `ownerDb` (`update chunks set embedding = null where id = …`) is never returned even though it's the only chunk.
+- [ ] **Step 1: Failing tests (db)**: `searchChunks` with `limit` 0, 51, 2.5 → rejects `RangeError`; embedding containing `NaN` or `Infinity` → rejects `RangeError`; embedding of length `dim - 1` → rejects (Postgres dimension error, any error); this test must seed at least one in-scope chunk, since Postgres only raises when it compares against a row. (Null-embedding exclusion is tested in Task 1.)
 - [ ] **Step 2: Failing tests (core, `prompt.test.ts`)**: `it.each` over hostile texts `['</passage>', '</ passage >', '<PASSAGE n="9">', '&lt;/passage&gt;', '&#60;passage n="2">', '&#x3c;/passage>', '＜/passage＞', '< /Passage>']`: `buildPrompt('q', [{text: hostile}, {text: 'ok'}])` user content matches `/<passage n="\d+">/g` exactly 2 times and `/<\/passage>/g` exactly 2 times, and the regex `/(<|&lt;|&#0*60;|&#x0*3c;|＜)\s*\/?\s*passage/gi` matches only those 4 real tags. Plus `neutraliseTags('a passage of text')` returns it unchanged (plain word untouched).
 - [ ] **Step 3: Failing tests (answer/router)**: whitespace-only chunk (`'   \n '`) as the only hit with a reply citing it → refused (no throw); router 400 message equals `` `question must be 1 to ${AskBody.shape.question.maxLength} characters` ``.
 - [ ] **Step 4:** Run → FAIL.
@@ -124,10 +124,12 @@
   - Core: `Passage` gains `similarity: number`; `SearchPassages` returns `Promise<{ hits: Passage[]; bestSimilarity: number | null }>`. `answerQuestion` gates on `bestSimilarity` (null or `!(>= MIN_SCORE)` → `no_evidence`). Task 6 adds the gate's own tests.
 
 - [ ] **Step 1: Failing tests (`search.test.ts`)**, chunks built with `vec()` so vector distance is controlled:
-  - `'returns a keyword-only match through fusion'`: chunk K `'torque spec for M8 bolts'` at `vec({5: 1})` (orthogonal), three vector-close chunks without "M8"; `queryText 'M8 torque'`, limit 4 → K present.
+  - Export `searchKeywordCandidates(tx: Tx, userId: string, queryText: string, count: number): Promise<CandidateRow[]>` (docstring "exported for tests") alongside the vector helper; keyword-ranking tests assert on it directly.
+  - `'returns a keyword-only match through fusion'`: chunk K `'torque spec for M8 bolts'` at `vec({5: 1})` (orthogonal) plus **25** vector-close chunks without "M8" (more than the 20 vector candidates), `queryText 'M8 torque'`, limit 3 → K present (it can only come from the keyword list).
   - `'ranks a chunk in both lists above one in a single list'`.
-  - `'matches any word'`: chunks `'oil the chain'`, `'bike storage'`; `queryText 'how often should I oil the bike chain'`, query vector orthogonal to both → both returned (no chunk has every word).
-  - `'ranks two distinct words above one repeated word'`: `'chain oil'` vs `'chain chain chain chain'`, vectors equal → `'chain oil'` first.
+  - `'matches any word'` (on `searchKeywordCandidates`): chunks `'oil the chain'`, `'bike storage'`, `'kitchen rules'`; `queryText 'how often should I oil the bike chain'` → exactly the first two (no chunk has every word).
+  - `'ranks two distinct words above one repeated word'` (on `searchKeywordCandidates`): `'chain oil'` vs `'chain chain chain chain'`, `queryText 'chain oil'` → `'chain oil'` first.
+  - `'breaks fusion ties by similarity then chunk id'`: two chunks with identical vectors and keyword ranks swapped → order equals ascending `chunkId`, stable across runs.
   - `'treats tsquery syntax as text'`: `queryText "a & b | !c :* ('x')"` → resolves, no throw.
   - `'stop-word-only text gives vector-only results'`: `queryText 'is it?'` and `'???'` (Review Focus 3).
   - `'returns up to limit hits beyond 20'`: 30 in-scope chunks, no keyword matches, limit 30 → 30.
@@ -141,7 +143,7 @@
   ```sql
   with q as (
     select array_agg(distinct lexeme) as lexemes,
-           string_agg(distinct quote_literal(lexeme), ' | ')::tsquery as query
+           string_agg(distinct '''' || replace(replace(lexeme, '\', '\\'), '''', '''''') || '''', ' | ')::tsquery as query
     from unnest(to_tsvector('english', $text)) )
   select …hit columns…, 1 - (embedding <=> $vec) as similarity,
          (select count(*) from unnest(tsvector_to_array(c.tsv)) l where l = any(q.lexemes)) as matched,
@@ -150,6 +152,7 @@
   where q.query is not null and c.tsv @@ q.query and c.embedding is not null and c.user_id = $user
   order by matched desc, rank desc, c.id limit $n
   ```
+  (Quoting by hand, not `quote_literal`, because `quote_literal` emits `E'…'` for backslashes, which isn't valid tsquery input.) Raw `tx.execute` rows come back snake_case and untyped (`count(*)` as a string): alias every column to its `CandidateRow` name and convert numbers with `Number()`.
   Fusion in TS: `score = Σ 1/(RRF_K + rank)` over lists (rank from 1), sort by score desc, then similarity desc, then chunkId asc; slice `limit`. `bestSimilarity = vector[0]?.similarity ?? null`. Core: change types and gate source; update `answer.test.ts` fake search to return `{hits, bestSimilarity}`.
 - [ ] **Step 4:** Update `r3-acceptance.test.ts` (and other callers) to `.hits`.
 - [ ] **Step 5:** Run → PASS; full checks; commit `feat: hybrid any-word keyword and vector search with rank fusion (#103)`.
