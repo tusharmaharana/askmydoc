@@ -34,18 +34,21 @@ export function buildPrompt(
 // CGJ) closes invisible splits, and so does matching on a copy without combining marks
 // ("</pas\u0301sage>", "\u226e" = "<" + U+0338). The regex then only needs ASCII spellings. A
 // model may read any of these as "<": the literal, or the HTML entities &lt; / &#60; / &#x3c;
-// (leading zeros allowed, semicolon optional as browsers accept). Whitespace and a slash may follow, the slash also as
-// "\/" (JSON escape) or &sol; / &#47; / &#x2f;. Renaming the tag name (passage → pass_age) defuses
-// every variant at once; escaping "<" to "&lt;" would not, since "&lt;passage" is itself one of
-// the forms.
+// (leading zeros allowed, semicolon optional as browsers accept). Whitespace and a slash may
+// follow, the slash also as "\/" (JSON escape) or &sol; / &#47; / &#x2f;. Renaming the tag name
+// (passage → pass_age) defuses every variant at once; escaping "<" to "&lt;" would not, since
+// "&lt;passage" is itself one of the forms.
 const TAG_LIKE_PASSAGE =
   /(<|&lt;?|&#0*60;?|&#x0*3c;?)(\s*(?:\/|\\\/|&sol;?|&#0*47;?|&#x0*2f;?)?\s*)(pass)(age)/gi;
 
 // The folded text is shown only when it held a tag: folding changes meaning ("2½" → "21⁄2",
 // "x²" → "x2", Persian ZWNJ dropped) and the model quotes what it sees back to the user.
 // Marks are dropped only for matching; the "_" goes into the folded text, accents kept.
+// Most passages never spell "pass", so the guard skips building the mark-stripped copy and its
+// index map. It allows marks between the letters because matching ignores them ("pas\u0301sage").
 export function neutraliseTags(text: string): string {
   const folded = text.normalize('NFKD').replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+  if (!/p\p{M}*a\p{M}*s\p{M}*s/iu.test(folded)) return text;
   let unmarked = '';
   const foldedIndex: number[] = [];
   let i = 0;

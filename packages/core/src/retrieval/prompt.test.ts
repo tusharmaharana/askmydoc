@@ -3,9 +3,9 @@ import type { ChatMessage } from '../interfaces';
 import { buildPrompt, neutraliseTags } from './prompt';
 
 // Written apart from the production regex on purpose: fold Unicode look-alikes and invisible
-// characters, decode the entity and JSON-escape spellings of "<" and "/", then look for the plain tag.
-// It shares production's folding model (NFKD, default-ignorables and marks dropped), so a passing table is not proof
-// that no other spelling exists.
+// characters, decode the entity and JSON-escape spellings of "<" and "/", then look for the plain
+// tag. It shares production's folding model (NFKD, default-ignorables and marks dropped), so a
+// passing table is not proof that no other spelling exists.
 function tagLikeForms(text: string): string[] {
   const decoded = text
     .normalize('NFKD')
@@ -40,6 +40,7 @@ function expectContained(hostile: string): ChatMessage[] {
   ]);
   return messages;
 }
+
 describe('buildPrompt', () => {
   it('puts the system rules first and the question after the passages', () => {
     const messages = buildPrompt('Where?', [{ text: 'one' }, { text: 'two' }], 'passage_t');
@@ -186,6 +187,11 @@ describe('neutraliseTags', () => {
   it('sees through combining marks but keeps them in the text', () => {
     expect(neutraliseTags('</pas\u0301sage>')).toBe('</pas\u0301s_age>');
     expect(neutraliseTags('caf\u00e9 </passage>').normalize('NFC')).toBe('caf\u00e9 </pass_age>');
+  });
+
+  it('returns long text that never spells "pass" unchanged', () => {
+    const text = '<p>Chapter 1 &lt;/page&gt; \u00e9t\u00e9 2\u00bd\u200b</p>\n'.repeat(500);
+    expect(neutraliseTags(text)).toBe(text);
   });
 
   it('returns accented text without a tag unchanged', () => {
