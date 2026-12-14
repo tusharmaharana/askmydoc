@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Workspace } from '../app/workspace';
-import { answer, apiError, doc, json, me, stubApi } from './fake-api';
+import { answer, apiError, detail, doc, json, me, stubApi } from './fake-api';
 
 afterEach(() => {
   cleanup();
@@ -82,7 +82,7 @@ describe('Workspace signed in', () => {
     const replies = [[], [doc('notes.txt', 'ready')]];
     const api = signedIn({
       'GET /api/documents': () => json(replies.shift() ?? []),
-      'POST /api/documents': () => json({}, 201),
+      'POST /api/documents': () => json(detail('notes.txt'), 201),
     });
     render(<Workspace />);
     await userEvent.upload(await screen.findByLabelText('Upload a .txt file'), txt());
@@ -93,7 +93,7 @@ describe('Workspace signed in', () => {
 
   it.each<[number, ErrorCode, RegExp]>([
     [413, 'payload_too_large', /too large/],
-    [415, 'unsupported_type', /Only \.txt files/],
+    [415, 'unsupported_type', /Upload a PDF, Word/],
     [503, 'queue_unavailable', /could not be queued/],
   ])('shows an upload %i inline', async (status, code, text) => {
     signedIn({ 'POST /api/documents': () => apiError(status, code) });

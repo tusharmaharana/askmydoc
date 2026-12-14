@@ -2,7 +2,7 @@
 
 import type { DocumentSummary } from '@askmydoc/shared';
 import { useState, type FormEvent } from 'react';
-import { errorText, uploadDocument } from './api';
+import { createDocument, errorText } from './api';
 import { useDocuments } from './use-documents';
 
 function statusText(status: DocumentSummary['latestStatus']): string {
@@ -22,7 +22,7 @@ export function Documents() {
     setUploading(true);
     setError(null);
     try {
-      await uploadDocument(file);
+      await createDocument(file);
       await refresh();
     } catch (err) {
       setError(errorText(err));
