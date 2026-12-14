@@ -1,0 +1,27 @@
+{
+  "job": {
+    "id": "pjb-fixture-household-budget",
+    "project_id": "prj-fixture",
+    "status": "COMPLETED",
+    "error_message": null
+  },
+  "markdown": {
+    "pages": [
+      {
+        "page_number": 1,
+        "success": true,
+        "markdown": "# Household budget 2026 - first half\n\nMonthly household spending in euros, January to June 2026. Page 1 covers utilities, page 2 groceries and transport, page 3 insurance and the half-year totals.\n\n## Table 1: Utilities (EUR)\n\n| Item | Jan | Feb | Mar | Apr | May | Jun |\n| --- | --- | --- | --- | --- | --- | --- |\n| Electricity | 118.4 | 126.95 | 142.8 | 97.3 | 88.15 | 81.6 |\n| Gas | 96.2 | 91.75 | 74.1 | 52.4 | 31.9 | 22.35 |\n| Water | 38.6 | 38.6 | 41.25 | 41.25 | 44.9 | 47.1 |\n| Internet | 39.99 | 39.99 | 39.99 | 39.99 | 44.99 | 44.99 |\n| Mobile | 27.5 | 27.5 | 31 | 27.5 | 27.5 | 29.75 |\n\nElectricity peaked in March because the heat pump ran longer during the cold spell."
+      },
+      {
+        "page_number": 2,
+        "success": true,
+        "markdown": "## Table 2: Groceries (EUR)\n\n| Store | Jan | Feb | Mar | Apr | May | Jun |\n| --- | --- | --- | --- | --- | --- | --- |\n| Supermarket | 412.3 | 398.75 | 421.6 | 405.2 | 433.85 | 418.4 |\n| Farmers market | 64 | 58.5 | 71.25 | 83.9 | 96.4 | 102.15 |\n| Bakery | 31.8 | 29.4 | 33.1 | 30.65 | 34.2 | 32.9 |\n\n## Table 3: Transport (EUR)\n\n| Item | Jan | Feb | Mar | Apr | May | Jun |\n| --- | --- | --- | --- | --- | --- | --- |\n| Fuel | 88.6 | 92.15 | 79.4 | 101.3 | 115.75 | 121.2 |\n| Train pass | 59 | 59 | 59 | 59 | 59 | 59 |\n| Parking | 12 | 18.5 | 9 | 22.75 | 14 | 26.5 |\n| Car service | 0 | 0 | 287.4 | 0 | 0 | 0 |"
+      },
+      {
+        "page_number": 3,
+        "success": true,
+        "markdown": "## Table 4: Insurance (EUR per month)\n\n| Policy | Provider | Monthly | Renewal |\n| --- | --- | --- | --- |\n| Home contents | Northwind Mutual | 14.2 | 2027-03-01 |\n| Car | Contoso Insurance | 46.85 | 2026-09-15 |\n| Liability | Northwind Mutual | 6.4 | 2027-01-10 |\n\n## Table 5: Half-year totals (EUR)\n\n| Category | Total | Share |\n| --- | --- | --- |\n| Utilities | 1,696.29 | 26% |\n| Groceries | 3,158.35 | 48% |\n| Transport | 1,342.55 | 20% |\n| Insurance | 404.70 | 6% |\n| All | 6,601.89 | 100% |"
+      }
+    ]
+  }
+}
