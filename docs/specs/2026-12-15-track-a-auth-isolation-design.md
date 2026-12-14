@@ -13,7 +13,7 @@ Success: every C/D endpoint returns 404 to user B for user A's ids; B's question
 - **Rotation (#64):** on callback, an existing `sid` cookie's session is deleted before the new one is created.
 - **GitHub timeouts (#64):** `GithubClient` fetches use `AbortSignal.timeout(10_000)`; a timeout redirects to `/?signin=failed`. Unit tests for `readCookie` edge cases (missing `=`, empty, duplicates, prefix names).
 - **Constant-time state compare (#80, pulled from Later):** `timingSafeEqual` on equal-length buffers (length mismatch → 400); test that `oauth_state` is cleared on the error-param path; parse the fake `/me` response with the `Me` schema.
-- **Expiry cleanup:** each successful sign-in deletes expired rows from `sessions` (new `deleteExpiredSessions(now)` in `repos/auth.ts`). `getSessionUser` already rejects expired sessions, so leftover rows are harmless; a cleanup failure is logged and never fails the sign-in.
+- **Expiry cleanup:** each successful sign-in deletes expired rows from `sessions` (new `deleteExpiredSessions()`, which compares against the database clock, in `repos/auth.ts`). `getSessionUser` already rejects expired sessions, so leftover rows are harmless; a cleanup failure is logged and never fails the sign-in.
 - **Logout CSRF:** `POST /logout` with an `Origin` header that isn't `WEB_ORIGIN` → 403 with code `unauthorized` (the shared `ErrorCode` enum has no `forbidden`; adding one is a contract change), session untouched. No `Origin` → allowed (`SameSite=Lax` already withholds the cookie cross-site).
 - **Cookie flags pinned:** tests assert `sid` and `oauth_state` are `HttpOnly`, `SameSite=Lax`, correct `Path`, and `Secure` exactly when `WEB_ORIGIN` is https. No flag changes.
 - **Isolation suite** in `apps/api/src/isolation/`:

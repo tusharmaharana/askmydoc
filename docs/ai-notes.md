@@ -61,3 +61,7 @@ The first `LlamaParseParser` named the upload `document` plus `extname(filename)
 ## `unpdf` pinned to a release that needs Node 24 (#129, #145)
 
 The local PDF fallback pinned `unpdf` 2.2.3, picked as the newest release that was more than two weeks old, without checking its runtime support. The whole 2.x line targets Node.js 24+ (2.0.0–2.2.2 declare `engines.node >=24`; 2.2.3 just omits the field, so `engine-strict` stayed silent), while the project runs Node 22 LTS. Every review missed it; the user caught it on the PR. Fixed by pinning 1.9.1, the last release declaring `engines.node >=22`; the parser code and its tests needed no change.
+
+## Isolation check that could not fail (#151)
+
+The first R2 isolation suite asserted that no prompt sent to the model during B's question contained A's text, by looping over the prompts added during that call. B's document shares no words with the question, so retrieval refuses before the model is called, the loop ran zero times and the check proved nothing. Caught by the task review. Fixed by asserting that B's vault question sends no prompt at all, and adding a B question that does reach the model (about B's own document) and asserting its prompts contain neither `4417` nor `Vault notes`.
