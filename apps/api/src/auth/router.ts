@@ -82,6 +82,12 @@ export function createAuthRouter(deps: AppDeps): Router {
   });
 
   router.post('/logout', async (req, res) => {
+    // SameSite=Lax already stops cross-site posts; this also stops same-site pages on other
+    // ports (another localhost app) from signing the user out.
+    const origin = req.get('origin');
+    if (origin !== undefined && origin !== webOrigin) {
+      return sendError(res, 403, 'unauthorized', 'Sign-out must come from the app');
+    }
     const token = readCookie(req, SESSION_COOKIE);
     if (token) await deleteSession(sessionIdFor(token));
     res.clearCookie(SESSION_COOKIE, sessionCookie);

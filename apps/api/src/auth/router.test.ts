@@ -346,4 +346,41 @@ describe('POST /api/auth/logout', () => {
   it('answers 204 without a session', async () => {
     expect((await request(app()).post('/api/auth/logout')).status).toBe(204);
   });
+
+  async function logoutFrom(origin: string) {
+    const a = app();
+    const { sid } = await signIn(a);
+    const res = await request(a)
+      .post('/api/auth/logout')
+      .set('Cookie', `sid=${sid}`)
+      .set('Origin', origin);
+    const sessions = await ownerDb().execute(sql`select id from sessions`);
+    return { res, sessions };
+  }
+
+  it('rejects logout from another origin and keeps the session', async () => {
+    const { res, sessions } = await logoutFrom('https://evil.example');
+    expect(res.status).toBe(403);
+    expect(ApiError.parse(res.body).error.code).toBe('unauthorized');
+    expect(sessions).toHaveLength(1);
+    expect(cookieNamed(res, 'sid')).toBeUndefined();
+  });
+
+  it('rejects logout with Origin: null and keeps the session', async () => {
+    const { res, sessions } = await logoutFrom('null');
+    expect(res.status).toBe(403);
+    expect(sessions).toHaveLength(1);
+    expect(cookieNamed(res, 'sid')).toBeUndefined();
+  });
+
+  it('logs out from WEB_ORIGIN', async () => {
+    const { res, sessions } = await logoutFrom(WEB);
+    expect(res.status).toBe(204);
+    expect(sessions).toEqual([]);
+  });
+
+  it('answers 204 from WEB_ORIGIN without a session', async () => {
+    const res = await request(app()).post('/api/auth/logout').set('Origin', WEB);
+    expect(res.status).toBe(204);
+  });
 });
