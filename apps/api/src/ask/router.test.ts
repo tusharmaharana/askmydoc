@@ -15,8 +15,9 @@ import {
 } from '@askmydoc/db';
 import { truncateUserData } from '@askmydoc/db/testing';
 import { ApiError, AskBody, AskResponse } from '@askmydoc/shared';
+import { format } from 'node:util';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { failingEmbedder, testDeps } from '../test-deps';
 
@@ -195,6 +196,30 @@ describe('POST /api/ask', () => {
 
     expect(res.status).toBe(503);
     expect(ApiError.parse(res.body).error.code).toBe('models_unavailable');
+  });
+
+  it('answers 500 internal without logging the question or its embedding when search fails', async () => {
+    const userId = randomUUID();
+    await seedDocument(userId, BIKE_TEXT);
+    // An embedder whose dim disagrees with the stored chunks fails the search inside Postgres.
+    const wrongDim = new FakeEmbedder(8);
+    const question = 'Where is the zebrasentinel bike rack?';
+    const [embedding] = await wrongDim.embed([question]);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const res = await ask(app(citesPassageOne, testDeps(wrongDim)), userId, { question });
+
+      expect(res.status).toBe(500);
+      expect(ApiError.parse(res.body).error.code).toBe('internal');
+      const output = logged.mock.calls.map((args) => format(...args)).join('\n');
+      expect(output).toContain('SearchFailedError');
+      expect(output).not.toContain('zebrasentinel');
+      expect(output).not.toContain(JSON.stringify(embedding));
+      expect(output).not.toContain(String(embedding!.find((x) => x !== 0)));
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it.each([

@@ -6,7 +6,12 @@ import { saveChunks, type EmbeddedChunk } from './chunks-write';
 import { createDocumentWithVersion } from './documents';
 import { truncateUserData } from '../test-support';
 import { type Tx, withUser } from '../with-user';
-import { searchChunks, searchKeywordCandidates, searchVectorCandidates } from './search';
+import {
+  SearchFailedError,
+  searchChunks,
+  searchKeywordCandidates,
+  searchVectorCandidates,
+} from './search';
 import { getEmbeddingConfig } from './system';
 import { activateVersion, createVersion, setVersionStatus } from './versions';
 
@@ -296,6 +301,76 @@ describe('searchChunks', () => {
     await activeDocument(userId, 'Doc', [chunk(0, 'a', vec({ 0: 1 }))]);
 
     await expect(searchChunks(userId, query.slice(1), '', 5)).rejects.toThrow();
+  });
+
+  it('searches a question containing NUL as if the NUL were absent', async () => {
+    const userId = await newUser();
+    await activeDocument(userId, 'Doc', [
+      chunk(0, 'chain lube', vec({ 1: 1 })),
+      chunk(1, 'tyre pressure', vec({ 0: 1 })),
+    ]);
+
+    const result = await searchChunks(userId, query, 'chain\u0000 lube', 2);
+
+    expect(result).toEqual(await searchChunks(userId, query, 'chain lube', 2));
+    expect(texts(result)).toContain('chain lube');
+  });
+
+  describe('when a query fails', () => {
+    const SENTINEL = 'zebrasentinelword';
+    const EMBEDDING_MARK = 0.987654321;
+
+    function ownProperties(error: unknown): string {
+      return JSON.stringify(error, Object.getOwnPropertyNames(error));
+    }
+
+    async function failure(run: () => Promise<unknown>): Promise<unknown> {
+      return run().then(
+        () => expect.fail('search should have failed'),
+        (error: unknown) => error,
+      );
+    }
+
+    function expectClean(error: unknown, embedding: number[]) {
+      expect(error).toBeInstanceOf(SearchFailedError);
+      const err = error as SearchFailedError;
+      expect(err.cause).toBeUndefined();
+      for (const text of [err.message, String(err.stack), ownProperties(err)]) {
+        expect(text).not.toContain(SENTINEL);
+        expect(text).not.toContain(JSON.stringify(embedding));
+        expect(text).not.toContain(String(EMBEDDING_MARK));
+      }
+    }
+
+    it('throws an error naming only the class and Postgres code, without the question', async () => {
+      const userId = await newUser();
+      await activeDocument(userId, 'Doc', [chunk(0, 'a', vec({ 0: 1 }))]);
+      const embedding = vec({ 0: EMBEDDING_MARK, 1: 0.5 });
+      // Over 1 MB of distinct lexemes makes to_tsvector exceed the tsvector size limit, so
+      // the keyword query (the one that binds both the question and the embedding) fails.
+      const words = Array.from({ length: 150_000 }, (_, i) => `w${i.toString(36)}x`);
+      const question = `${SENTINEL} ${words.join(' ')}`;
+
+      const error = await failure(() => searchChunks(userId, embedding, question, 5));
+
+      expectClean(error, embedding);
+      expect((error as Error).message).toBe('search failed: DrizzleQueryError (54000)');
+    });
+
+    it('throws a clean error when the embedding has the wrong length', async () => {
+      const userId = await newUser();
+      await activeDocument(userId, 'Doc', [chunk(0, 'a', vec({ 0: 1 }))]);
+      const embedding = vec({ 0: EMBEDDING_MARK }).slice(0, -1);
+
+      const error = await failure(() => searchChunks(userId, embedding, SENTINEL, 5));
+
+      expectClean(error, embedding);
+      expect((error as Error).message).toMatch(/^search failed: DrizzleQueryError \(\w{5}\)$/);
+    });
+
+    it('keeps input validation errors as RangeError', async () => {
+      await expect(searchChunks(await newUser(), query, SENTINEL, 0)).rejects.toThrow(RangeError);
+    });
   });
 });
 

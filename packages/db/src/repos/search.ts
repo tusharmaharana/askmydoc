@@ -26,6 +26,32 @@ export interface SearchResult {
   bestSimilarity: number | null;
 }
 
+/**
+ * A search query failed. The message holds only the original error's class name and Postgres
+ * code, and no `cause` is kept, because driver errors carry the query parameters: the user's
+ * question and its embedding, which must never reach logs.
+ */
+export class SearchFailedError extends Error {
+  override name = 'SearchFailedError';
+}
+
+function postgresCode(error: unknown): string | undefined {
+  const seen = new Set<unknown>();
+  let current = error;
+  while (typeof current === 'object' && current !== null && !seen.has(current)) {
+    seen.add(current);
+    if ('code' in current && typeof current.code === 'string') return current.code;
+    current = 'cause' in current ? current.cause : undefined;
+  }
+  return undefined;
+}
+
+function searchFailure(error: unknown): SearchFailedError {
+  const className = error instanceof Error ? error.constructor.name : typeof error;
+  const code = postgresCode(error);
+  return new SearchFailedError(`search failed: ${className}${code ? ` (${code})` : ''}`);
+}
+
 const RRF_K = 60;
 const MIN_CANDIDATES = 20;
 
@@ -35,8 +61,10 @@ const MIN_CANDIDATES = 20;
  * word of `queryText`, and fuses the two rankings by reciprocal rank (`score = Σ 1/(60 + rank)`),
  * ties broken by similarity, then chunk id. Chunks with no embedding are never returned.
  * Runs inside withUser(userId, …).
+ * NUL characters in `queryText` are ignored.
  * @throws RangeError if `limit` is not an integer in 1–50 or `queryEmbedding` has a
- * non-finite element; a wrong-length `queryEmbedding` is rejected by Postgres.
+ * non-finite element.
+ * @throws SearchFailedError if a query fails, e.g. for a wrong-length `queryEmbedding`.
  */
 export async function searchChunks(
   userId: string,
@@ -51,14 +79,20 @@ export async function searchChunks(
     throw new RangeError('queryEmbedding must contain only finite numbers');
   }
   const count = Math.max(MIN_CANDIDATES, limit);
-  return withUser(userId, async (tx) => {
-    const vector = await searchVectorCandidates(tx, userId, queryEmbedding, count);
-    const keyword = await searchKeywordCandidates(tx, userId, queryEmbedding, queryText, count);
-    return {
-      hits: fuseByRank([vector, keyword]).slice(0, limit),
-      bestSimilarity: vector[0]?.similarity ?? null,
-    };
-  });
+  // Postgres text can't hold U+0000, so binding it fails the query; it carries no words either.
+  const text = queryText.replaceAll('\u0000', '');
+  try {
+    return await withUser(userId, async (tx) => {
+      const vector = await searchVectorCandidates(tx, userId, queryEmbedding, count);
+      const keyword = await searchKeywordCandidates(tx, userId, queryEmbedding, text, count);
+      return {
+        hits: fuseByRank([vector, keyword]).slice(0, limit),
+        bestSimilarity: vector[0]?.similarity ?? null,
+      };
+    });
+  } catch (error) {
+    throw searchFailure(error);
+  }
 }
 
 function fuseByRank(lists: CandidateRow[][]): SearchHit[] {
