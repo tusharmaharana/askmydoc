@@ -1,5 +1,6 @@
 export { createChunker } from './chunker/create-chunker';
 export { SimpleChunker } from './chunker/simple-chunker';
+export { TableAwareChunker } from './chunker/table-aware-chunker';
 export { ConfigError, loadConfig, type AppConfig } from './config/env';
 export { PRESET_NAMES, type Preset, type PresetName } from './config/presets';
 export {
