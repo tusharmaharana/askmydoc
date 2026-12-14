@@ -28,7 +28,10 @@ afterAll(closeConnections);
 beforeEach(truncateUserData);
 
 const citesPassageOne: ChatScript = () =>
-  JSON.stringify({ answer: 'Behind the kitchen.', passage: 1 });
+  JSON.stringify({
+    answer: 'Behind the kitchen.',
+    citations: [{ passage: 1, quote: 'The bike rack is behind the kitchen.' }],
+  });
 
 function app(chat: ChatScript = citesPassageOne, deps = testDeps(embedder)) {
   return createApp({ ...deps, models: { ...deps.models, chat: new FakeChatModel(chat) } });

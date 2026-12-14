@@ -1,6 +1,7 @@
 import type { AskResponse, Citation } from '@askmydoc/shared';
 import type { ChatModel, Embedder } from '../interfaces';
 import { buildPrompt } from './prompt';
+import { parseReply } from './reply';
 
 /** Below this top similarity the question counts as unanswered without asking the model. Track D tunes it. */
 export const MIN_SCORE = 0.35;
@@ -34,7 +35,7 @@ export interface AnswerDeps {
 }
 
 /**
- * Answers `question` from `userId`'s documents with exactly one citation, or refuses with
+ * Answers `question` from `userId`'s documents with up to five citations, or refuses with
  * reason `no_evidence` or `invalid_model_reply`. Model errors propagate to the caller.
  */
 export async function answerQuestion(
@@ -51,41 +52,26 @@ export async function answerQuestion(
     temperature: 0,
     json: true,
   });
-  const parsed = parseReply(reply, hits.length);
+  const parsed = parseReply(reply);
   if (parsed === 'invalid') return refuse('invalid_model_reply');
-  if (parsed.passage === null) return refuse('no_evidence');
-  const cited = hits[parsed.passage - 1]!;
-  // A whitespace-only chunk has nothing to quote, and an empty quote is not evidence.
-  if (cited.text.trim() === '') return refuse('no_evidence');
+  if (parsed.answer === '') return refuse('no_evidence');
 
-  return {
-    answer: parsed.answer,
-    citations: [citationFor(cited)],
-    refused: false,
-  };
+  const cited = new Set<number>();
+  const citations: Citation[] = [];
+  for (const { passage } of parsed.citations) {
+    const hit = hits[passage - 1];
+    // A whitespace-only chunk has nothing to quote, and an empty quote is not evidence.
+    if (!hit || cited.has(passage) || hit.text.trim() === '') continue;
+    cited.add(passage);
+    citations.push(citationFor(hit));
+  }
+  if (citations.length === 0) return refuse('no_evidence');
+
+  return { answer: parsed.answer, citations, refused: false };
 }
 
 function refuse(reason: 'no_evidence' | 'invalid_model_reply'): AskResponse {
   return { answer: '', citations: [], refused: true, reason };
-}
-
-function parseReply(
-  reply: string,
-  passageCount: number,
-): { answer: string; passage: number | null } | 'invalid' {
-  let value: unknown;
-  try {
-    value = JSON.parse(reply);
-  } catch {
-    return 'invalid';
-  }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'invalid';
-  const { answer, passage } = value as Record<string, unknown>;
-  if (passage === null) return { answer: '', passage: null };
-  if (typeof answer !== 'string' || answer.trim() === '') return 'invalid';
-  if (typeof passage !== 'number' || !Number.isInteger(passage)) return 'invalid';
-  if (passage < 1 || passage > passageCount) return 'invalid';
-  return { answer: answer.trim(), passage };
 }
 
 function citationFor(hit: Passage): Citation {

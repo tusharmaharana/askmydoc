@@ -23,7 +23,7 @@ function passage(n: number, overrides: Partial<Passage> = {}): Passage {
 
 function setup({
   hits = [passage(1), passage(2), passage(3)],
-  reply = () => JSON.stringify({ answer: 'From passage two.', passage: 2 }),
+  reply = () => reply1('From passage two.', [{ passage: 2, quote: 'number 2 text' }]),
   embedder = new FakeEmbedder(8) as Embedder,
 }: { hits?: Passage[]; reply?: ChatScript; embedder?: Embedder } = {}) {
   const search = vi.fn<SearchPassages>(() => Promise.resolve(hits));
@@ -35,6 +35,10 @@ function setup({
     script,
     ask: (q = 'What is in passage two?') => answerQuestion(USER, q, deps),
   };
+}
+
+function reply1(answer: string, citations: unknown[]): string {
+  return JSON.stringify({ answer, citations });
 }
 
 function refusal(reason: string) {
@@ -77,7 +81,7 @@ describe('answerQuestion', () => {
     const system = messages.find((m) => m.role === 'system')!.content;
     expect(system).toMatch(/data/i);
     expect(system).toMatch(/never.*instructions/i);
-    expect(system).toContain('"passage"');
+    expect(system).toContain('"citations"');
     const user = messages.find((m) => m.role === 'user')!.content;
     expect(user).toContain('<passage n="1">\nPassage number 1 text.\n</passage>');
     expect(user).toContain('<passage n="3">\nPassage number 3 text.\n</passage>');
@@ -92,7 +96,7 @@ describe('answerQuestion', () => {
     expect(user.content.match(/<\/?passage/g)).toEqual(['<passage', '</passage']);
   });
 
-  it('answers with one citation built from the chosen passage', async () => {
+  it('answers with one citation for the cited passage', async () => {
     const { ask } = setup();
     const response = await ask();
     expect(AskResponse.parse(response)).toEqual({
@@ -111,29 +115,69 @@ describe('answerQuestion', () => {
     });
   });
 
+  it('keeps several cited passages in reply order, one citation per passage', async () => {
+    const { ask } = setup({
+      reply: () =>
+        reply1('Both.', [
+          { passage: 3, quote: 'number 3 text' },
+          { passage: 1, quote: 'number 1 text' },
+          { passage: 3, quote: 'Passage number 3' },
+        ]),
+    });
+    const response = await ask();
+    expect(response.refused).toBe(false);
+    expect(response.citations.map((c) => c.page)).toEqual([3, 1]);
+  });
+
+  it('drops citations to passages that were not shown', async () => {
+    const { ask } = setup({
+      reply: () =>
+        reply1('x', [
+          { passage: 0, quote: 'number 1 text' },
+          { passage: 4, quote: 'number 1 text' },
+          { passage: 2, quote: 'number 2 text' },
+        ]),
+    });
+    expect((await ask()).citations.map((c) => c.page)).toEqual([2]);
+  });
+
+  it('refuses with no_evidence when every cited passage is out of range (one-hit prompt)', async () => {
+    const { ask, script } = setup({
+      hits: [passage(1)],
+      reply: () => reply1('x', [{ passage: 2, quote: 'number 2 text' }]),
+    });
+    expect(await ask()).toEqual(refusal('no_evidence'));
+    const user = (script.mock.calls[0]![0] as ChatMessage[]).find((m) => m.role === 'user')!;
+    expect(user.content.match(/<passage n="\d+">/g)).toEqual(['<passage n="1">']);
+  });
+
   it('refuses with no_evidence when the cited passage is only whitespace', async () => {
     const { ask } = setup({
       hits: [passage(1, { text: '   \n ' })],
-      reply: () => '{"answer": "Something.", "passage": 1}',
+      reply: () => reply1('Something.', [{ passage: 1, quote: 'whatever text here' }]),
     });
     expect(await ask()).toEqual(refusal('no_evidence'));
   });
 
-  it('refuses with no_evidence when the model picks no passage', async () => {
-    const { ask } = setup({ reply: () => '{"answer": "Not in the documents.", "passage": null}' });
+  it.each([
+    ['empty citations', reply1('Not in the documents.', [])],
+    ['an empty answer', reply1('', [{ passage: 1, quote: 'number 1 text' }])],
+    ['a blank answer', reply1('  ', [{ passage: 1, quote: 'number 1 text' }])],
+    ['the empty reply', '{"answer": "", "citations": []}'],
+  ])('refuses with no_evidence for %s', async (_, reply) => {
+    const { ask } = setup({ reply: () => reply });
     expect(await ask()).toEqual(refusal('no_evidence'));
   });
 
   it.each([
     ['not JSON', 'The answer is 2.'],
     ['a JSON array', '[1]'],
-    ['no answer', '{"passage": 1}'],
-    ['a blank answer', '{"answer": "  ", "passage": 1}'],
-    ['passage missing', '{"answer": "x"}'],
-    ['passage 0', '{"answer": "x", "passage": 0}'],
-    ['passage past the end', '{"answer": "x", "passage": 4}'],
-    ['a fractional passage', '{"answer": "x", "passage": 1.5}'],
-    ['a string passage', '{"answer": "x", "passage": "1"}'],
+    ['no answer', '{"citations": []}'],
+    ['citations missing', '{"answer": "x"}'],
+    ['the old single-passage shape', '{"answer": "x", "passage": 1}'],
+    ['a fractional passage', reply1('x', [{ passage: 1.5, quote: 'number 1 text' }])],
+    ['a string passage', reply1('x', [{ passage: '1', quote: 'number 1 text' }])],
+    ['a missing quote', reply1('x', [{ passage: 1 }])],
   ])('refuses with invalid_model_reply for %s', async (_, reply) => {
     const { ask } = setup({ reply: () => reply });
     expect(await ask()).toEqual(refusal('invalid_model_reply'));
