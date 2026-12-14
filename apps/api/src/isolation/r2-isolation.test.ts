@@ -179,19 +179,26 @@ describe('route-list guard', () => {
 
   const appFile = new URL('../app.ts', import.meta.url);
 
-  function mountedRouters() {
+  // Whole calls, not first lines, so a Prettier-wrapped mount or route is still scanned.
+  function appCalls() {
     const source = readFileSync(appFile, 'utf8');
-    const imports = new Map(
-      [...source.matchAll(/import \{ (create\w+Router) \} from '(.+?)';/g)].map(
-        ([, name, from]) => [name!, new URL(`${from}.ts`, appFile)],
-      ),
+    const routerImports = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(.+?)';/g)].flatMap(
+      ([, names, from]) =>
+        [...names!.matchAll(/create\w+Router/g)].map(([name]) => [name, from!] as const),
     );
-    return [...source.matchAll(/^\s*app\.\w+\((.*)$/gm)].flatMap(([, args]) => {
-      const router = /(create\w+Router)\(/.exec(args!)?.[1];
-      if (!router) return [];
-      const path = /^(['"`])(.*?)\1/.exec(args!)?.[2] ?? '';
-      return [{ path, file: imports.get(router)! }];
-    });
+    const calls = [...source.matchAll(/\bapp\.(\w+)\(([\s\S]*?)\);/g)].map(([, method, args]) => ({
+      method: method!,
+      path: /^\s*(['"`])(.*?)\1/.exec(args!)?.[2] ?? '',
+      router: /(create\w+Router)\(/.exec(args!)?.[1],
+    }));
+    return { routerImports: new Map(routerImports), calls };
+  }
+
+  function mountedRouters() {
+    const { routerImports, calls } = appCalls();
+    return calls.flatMap(({ path, router }) =>
+      router ? [{ path, router, file: new URL(`${routerImports.get(router)}.ts`, appFile) }] : [],
+    );
   }
 
   it.each(idRoutes)("%s names its case's method and path", (name, attempt) => {
@@ -212,13 +219,27 @@ describe('route-list guard', () => {
     expect(covered.size).toBe(6);
   });
 
+  it('app.ts mounts every router it imports', () => {
+    const { routerImports } = appCalls();
+    expect(routerImports.size).toBeGreaterThan(0);
+    expect(
+      mountedRouters()
+        .map((m) => m.router)
+        .sort(),
+    ).toEqual([...routerImports.keys()].sort());
+  });
+
+  it('app.ts has no direct routes with id params', () => {
+    const withParams = appCalls().calls.filter(({ path }) => path.includes(':'));
+    expect(withParams.map(({ method, path }) => `${method} ${path}`)).toEqual([]);
+  });
+
   it('app.ts mounts no other router with id routes', () => {
     const mounted = mountedRouters();
     expect(mounted.map((m) => m.path)).toEqual(
       expect.arrayContaining(['/api/ask', '/api/auth', '/api/documents']),
     );
     for (const { path, file } of mounted) {
-      expect(path).not.toContain(':');
       if (path !== '/api/documents') expect(routesWithParams(file), path).toEqual([]);
     }
   });
