@@ -53,16 +53,17 @@ afterEach(async () => {
 async function withKey(script: FakeScript = {}) {
   const server = await startFakeLlamaParse({ result: recording, ...script });
   closeServer = server.close;
+  const lines: string[] = [];
   const parser = createParser({
     llamaParse: {
       apiKey: 'test-key',
       baseUrl: server.baseUrl,
       timeoutMs: 300,
       pollDelaysMs: [5],
-      log: () => {},
+      log: (line) => lines.push(line),
     },
   });
-  return { parser, server };
+  return { parser, server, lines };
 }
 
 const noKey = () => createParser({});
@@ -161,6 +162,15 @@ describe('createParser routing', () => {
   });
 });
 
+const SECRET_FILENAME = 'Secret tax return.pdf';
+
+function expectNoPrivateText(lines: string[]) {
+  for (const line of lines) {
+    expect(line).not.toMatch(/secret|tax return|fake (upload )?error|detail/i);
+    expect(line).not.toMatch(/142\.8|Electricity|Northwind/);
+  }
+}
+
 const retryableFailures: [string, FakeScript][] = [
   ['5xx', { uploadStatus: 503 }],
   ['429', { statuses: [{ httpStatus: 429 }] }],
@@ -173,9 +183,11 @@ async function unreachableParser() {
   const server = await startFakeLlamaParse({});
   await server.close();
   const baseUrl = server.baseUrl;
-  return createParser({
-    llamaParse: { apiKey: 'k', baseUrl, timeoutMs: 300, log: () => {} },
+  const lines: string[] = [];
+  const parser = createParser({
+    llamaParse: { apiKey: 'k', baseUrl, timeoutMs: 300, log: (line) => lines.push(line) },
   });
+  return { parser, lines };
 }
 
 const rejectedFailures: [string, FakeScript][] = [
@@ -185,22 +197,34 @@ const rejectedFailures: [string, FakeScript][] = [
 ];
 
 describe('createParser LlamaParse failures for PDF', () => {
-  it.each([...retryableFailures, ...rejectedFailures])(
-    'falls back to local text on %s',
-    async (_name, script) => {
-      const { parser } = await withKey(script);
-      expectLocalBudgetText(await parser.parse(budgetPdf, PDF, 'budget.pdf'));
-    },
-  );
-
-  it('falls back to local text on a network error', async () => {
-    const parser = await unreachableParser();
-    expectLocalBudgetText(await parser.parse(budgetPdf, PDF, 'budget.pdf'));
+  it.each([
+    ...retryableFailures.map(([name, script]) => [name, script, 'retryable'] as const),
+    ...rejectedFailures.map(([name, script]) => [name, script, 'rejected'] as const),
+  ])('falls back to local text on %s, and logs the fallback', async (_name, script, kind) => {
+    const { parser, lines } = await withKey(script);
+    expectLocalBudgetText(await parser.parse(budgetPdf, PDF, SECRET_FILENAME));
+    expect(lines.filter((l) => l.endsWith('; PDF read locally'))).toEqual([
+      expect.stringMatching(
+        new RegExp(`^llamaparse failed \\(${kind}: LlamaParse [^)]+\\); PDF read locally$`),
+      ),
+    ]);
+    expectNoPrivateText(lines);
   });
 
-  it('falls back to local text when LlamaParse succeeds with every page empty', async () => {
-    const { parser } = await withKey({ result: emptyResult });
-    expectLocalBudgetText(await parser.parse(budgetPdf, PDF, 'budget.pdf'));
+  it('falls back to local text on a network error, and logs the fallback', async () => {
+    const { parser, lines } = await unreachableParser();
+    expectLocalBudgetText(await parser.parse(budgetPdf, PDF, SECRET_FILENAME));
+    expect(lines).toContain(
+      'llamaparse failed (retryable: LlamaParse could not be reached); PDF read locally',
+    );
+    expectNoPrivateText(lines);
+  });
+
+  it('falls back to local text when LlamaParse succeeds with every page empty, and logs it', async () => {
+    const { parser, lines } = await withKey({ result: emptyResult });
+    expectLocalBudgetText(await parser.parse(budgetPdf, PDF, SECRET_FILENAME));
+    expect(lines).toContain('llamaparse returned no text; PDF read locally');
+    expectNoPrivateText(lines);
   });
 
   it('fails as empty when LlamaParse and the local text are both empty', async () => {
@@ -230,7 +254,7 @@ describe('createParser LlamaParse failures for DOCX', () => {
   );
 
   it('throws a retryable error, not a ParserError, on a network error', async () => {
-    const parser = await unreachableParser();
+    const { parser } = await unreachableParser();
     const error = await failure(parser.parse(docxBytes, DOCX, 'letter.docx'));
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(ParserError);

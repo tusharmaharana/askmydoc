@@ -16,14 +16,20 @@ const TEXT_MIMES: ReadonlySet<string> = new Set(['text/plain', 'text/markdown'])
  * retryable LlamaParse failure is rethrown for the queue to retry, and any other is permanent.
  */
 export function createParser(opts: { llamaParse?: LlamaParseOptions }): DocumentParser {
-  return new RoutingParser(opts.llamaParse ? new LlamaParseParser(opts.llamaParse) : undefined);
+  return new RoutingParser(
+    opts.llamaParse ? new LlamaParseParser(opts.llamaParse) : undefined,
+    opts.llamaParse?.log ?? console.log,
+  );
 }
 
 class RoutingParser implements DocumentParser {
   private readonly text = new TextParser();
   private readonly pdfText = new PdfTextParser();
 
-  constructor(private readonly llamaParse: LlamaParseParser | undefined) {}
+  constructor(
+    private readonly llamaParse: LlamaParseParser | undefined,
+    private readonly log: (line: string) => void,
+  ) {}
 
   async parse(file: Buffer, mime: string, filename: string): Promise<ParsedDocument> {
     const resolved = resolveMime(mime, filename);
@@ -42,8 +48,11 @@ class RoutingParser implements DocumentParser {
         // A reported success with no text is treated as a failure (user's decision): the local
         // text layer may still hold what LlamaParse missed.
         if (pages.length > 0) return { pages, warnings: [] };
+        this.log('llamaparse returned no text; PDF read locally');
       } catch (error) {
         if (!(error instanceof LlamaParseError)) throw error;
+        // Without this line a broken LlamaParse integration is invisible: every PDF still reads.
+        this.log(`llamaparse failed (${error.kind}: ${error.message}); PDF read locally`);
       }
     }
     return this.pdfText.parse(file);

@@ -282,9 +282,60 @@ describe('LlamaParseParser cleanup (rule 5)', () => {
     expect(lines.some((l) => l.includes(FAKE_JOB_ID) && l.includes('500'))).toBe(true);
   });
 
+  it.each<[string, FakeScript, RegExp]>([
+    [
+      'a rejected upload, which has no job id',
+      { uploadStatus: 401 },
+      /^llamaparse upload failed \(LlamaParse rejected the request, HTTP 401\) after \d+ ms$/,
+    ],
+    [
+      'a failed upload, which has no job id',
+      { uploadStatus: 503 },
+      /^llamaparse upload failed \(LlamaParse is unavailable, HTTP 503\) after \d+ ms$/,
+    ],
+    [
+      'a failed poll',
+      { statuses: [{ httpStatus: 503 }] },
+      new RegExp(
+        `^llamaparse job ${FAKE_JOB_ID} failed \\(LlamaParse is unavailable, HTTP 503\\) after \\d+ ms$`,
+      ),
+    ],
+    [
+      'a job error, which has no HTTP status',
+      { statuses: ['FAILED'] },
+      new RegExp(
+        `^llamaparse job ${FAKE_JOB_ID} failed \\(LlamaParse could not parse the file\\) after \\d+ ms$`,
+      ),
+    ],
+  ])('logs %s, with its status and elapsed time', async (_name, script, expected) => {
+    const { parser, lines } = await serve(script);
+    await parseError(parser.parse(Buffer.from('x'), PDF, 'a.pdf'));
+    expect(lines.filter((l) => / failed \(/.test(l))).toEqual([expect.stringMatching(expected)]);
+  });
+
+  it('logs an unreachable server without a job id or status', async () => {
+    const server = await startFakeLlamaParse({});
+    await server.close();
+    const lines: string[] = [];
+    const parser = new LlamaParseParser({
+      apiKey: 'k',
+      baseUrl: server.baseUrl,
+      timeoutMs: 2000,
+      log: (line) => lines.push(line),
+    });
+    await parseError(parser.parse(Buffer.from('x'), PDF, 'a.pdf'));
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^llamaparse upload failed \(LlamaParse could not be reached\) after \d+ ms$/,
+      ),
+    ]);
+  });
+
   it('keeps filenames, document text and response bodies out of the log', async () => {
     const scripts: FakeScript[] = [
       {},
+      { uploadStatus: 401 },
+      { uploadStatus: 503 },
       { statuses: ['FAILED'] },
       { deleteStatus: 404, cancelStatus: 409, statuses: [{ httpStatus: 503 }] },
     ];

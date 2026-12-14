@@ -49,13 +49,14 @@ export interface LlamaParseOptions {
 /**
  * LlamaParse could not parse the file. Messages are fixed and never carry a response body.
  * `retryable`: timeouts, network errors, 429, 5xx and malformed responses. `rejected`: any other
- * 4xx, or the job itself failed.
+ * 4xx, or the job itself failed. `httpStatus` is set when a response had an error status.
  */
 export class LlamaParseError extends Error {
   override name = 'LlamaParseError';
   constructor(
     readonly kind: 'retryable' | 'rejected',
     message: string,
+    readonly httpStatus?: number,
   ) {
     super(message);
   }
@@ -123,11 +124,11 @@ export class LlamaParseParser {
       return toParsedPages(result);
     } catch (error) {
       const failure = toLlamaParseError(error, deadline);
-      if (jobId) {
-        this.log(
-          `llamaparse job ${jobId} failed (${failure.message}) after ${Date.now() - started} ms`,
-        );
-      }
+      const stage = jobId ? `job ${jobId}` : 'upload';
+      const status = failure.httpStatus === undefined ? '' : `, HTTP ${failure.httpStatus}`;
+      this.log(
+        `llamaparse ${stage} failed (${failure.message}${status}) after ${Date.now() - started} ms`,
+      );
       throw failure;
     } finally {
       if (jobId) await this.removeJob(jobId, job.terminal);
@@ -216,6 +217,7 @@ export class LlamaParseParser {
       throw new LlamaParseError(
         retryable ? 'retryable' : 'rejected',
         retryable ? 'LlamaParse is unavailable' : 'LlamaParse rejected the request',
+        res.status,
       );
     }
     try {
