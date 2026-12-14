@@ -8,7 +8,7 @@ Today only TXT works end to end: `TextParser` reads `text/plain` as page 1 and `
 
 Spec 0's requirement that is B's: **R4** ("my files are long PDFs full of tables"). B also keeps rule 3 (parsed text stays untrusted data) and rule 5 (no copy of a document outlives it, including in LlamaIndex cloud).
 
-Success: R4's acceptance test passes under `npm test` with fakes only (a recorded LlamaParse response served by a fake HTTP server; rule 7). In a manual check with a real key, `fixtures/household-budget-2026.pdf` uploads, and "What was electricity in March?" answers 142.8 citing page 1. Without a key, the same PDF becomes `ready` with the warning `tables_degraded`.
+Success: R4's acceptance test passes under `npm test` with fakes only (a recorded LlamaParse response served by a fake HTTP server; rule 7). In a manual check with a real key, `fixtures/household-budget-2026.pdf` uploads, and "What was electricity in March?" answers 142.8 citing page 1, and the version shows `warnings: []` (the local fallback also finds 142.8 on page 1, so only the empty warnings prove LlamaParse produced the pages). Without a key, the same PDF becomes `ready` with the warning `tables_degraded`.
 
 ## Goals
 
@@ -83,21 +83,23 @@ Failure handling for LlamaParse:
 | 4xx (bad key, rejected file) | fallback, `tables_degraded` | `UnreadableFileError` (permanent) |
 | Job finished with an error status | fallback, `tables_degraded` | `UnreadableFileError` |
 
-A permanent fallback error (e.g. `unpdf` can't open the PDF) → `UnreadableFileError`. All pages empty after either path → `EmptyDocumentError` (a scanned PDF fails as "document is empty"; OCR deferred). Errors keep spec 1's rule: fixed messages, never document text or LlamaParse's error body.
+| Job succeeded but every page is empty | fallback, `tables_degraded` (user's decision, made during the build) | `EmptyDocumentError` |
+
+A permanent fallback error (e.g. `unpdf` can't open the PDF) → `UnreadableFileError`. All pages empty on the final path (LlamaParse for DOCX, the local fallback for PDF) → `EmptyDocumentError` (a scanned PDF fails as "document is empty"; OCR deferred). Errors keep spec 1's rule: fixed messages, never document text or LlamaParse's error body.
 
 `ParserError` and its subclasses move to `parser/errors.ts` (#81), re-exported from the package index.
 
 ### LlamaParse client (`parser/llamaparse-parser.ts`)
 
 - Raw `fetch` against the REST API, `baseUrl` injectable (default the LlamaIndex cloud endpoint), no SDK.
-- Upload the file (multipart) with fixed options: markdown result, and **caching disabled** (`do_not_cache` or its current equivalent). No `parsing_instruction`, prompt or other free-text option; the options object is a constant (rule 3).
+- Upload the file (multipart) with fixed options: markdown result, and **caching disabled** (`disable_cache: true` in the v2 API; `do_not_cache` was the v1 name). No `parsing_instruction`, prompt or other free-text option; the options object is a constant (rule 3).
 - Poll the job status with backoff (1 s, growing to 10 s) until success, error status, or the deadline `LLAMA_PARSE_TIMEOUT_MS` (default 5 min, measured from upload). The whole call takes an `AbortSignal` from the deadline, so no request outlives it.
 - Fetch the result as JSON with per-page markdown; map to `ParsedPage { page, markdown }`, page numbers as LlamaParse gives them (from 1). Empty pages dropped. For DOCX, the pages LlamaParse returns are kept as given; if it returns none with numbers, all text is page 1.
 - **Delete after fetch (rule 5):** after the result is read (or the job fails or times out), best-effort delete of the uploaded file/job via the API. The builder confirms which delete endpoints exist today and records them in the module's comment. A failed delete is logged with the job id and HTTP status only and doesn't fail the parse. The job id is never stored in our database.
-- **If no delete exists, or only part can be deleted (user's decision):** LlamaParse still ships, with caching disabled as the defence; the README (spec F, wording in B's PR) states that LlamaIndex may keep a copy for its retention period and that this is the cost of opting in with a key. Whatever delete exists is called.
+- **If no delete exists, or only part can be deleted (user's decision):** LlamaParse still ships, with caching disabled as the defence; the README (spec F, wording in B's PR) states that LlamaIndex may keep a copy for its retention period and that this is the cost of opting in with a key. Whatever delete exists is called. *As built:* the v2 job delete removes the job and its results; the docs don't say it removes the uploaded source file, which LlamaIndex may keep for up to 48 hours, so the README wording says so.
 - **Boot key check (user's decision):** when a key is set, the API makes one authenticated call that sends no document (e.g. a job list or account endpoint) at boot; a 401/403 logs a loud warning ("LlamaParse key rejected; PDFs fall back to local text, DOCX fails") and the API still starts. Network errors log a softer warning. There is one warning value, `tables_degraded`; no new `VersionWarning`, no contract or UI change. Runs from S5's wiring via a `checkLlamaParseKey()` exported by the parser.
 - **DOCX retries:** a retryable DOCX failure goes through the queue's existing 3 attempts; worst case about three uploads and 15 minutes of worker time, each attempt deleting its own upload. Accepted; changing queue retries is outside B's lane. *My call (builder check).*
-- Logs go through an injected `log` function (default `console`), so tests spy on it. Logs: job id, HTTP status, elapsed time. Never filename, text or response body.
+- Logs go through an injected `log` function (default `console`), so tests spy on it. Logs: job id (or "upload" when no job exists yet), HTTP status, elapsed time. Never filename, text or response body. The upload goes up as `document.pdf` or `document.docx`, named from the resolved type, never from the filename. Every PDF fallback logs one fixed line naming the reason (LlamaParse failure kind, or empty result), so a broken integration is visible.
 
 ### Local PDF fallback (`parser/pdf-text-parser.ts`)
 
@@ -132,7 +134,7 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 
 | Issue | Decision |
 |---|---|
-| #117 | In: `TextParser` reads MD; S4 widens `ACCEPTED_MIMES`; test uploads `fixtures/sourdough-recipe.md` with an empty and with `text/x-markdown` mime. |
+| #117 | In: `TextParser` reads MD; S4 widens `ACCEPTED_MIMES`; test uploads `fixtures/sourdough-recipe.md` with `application/octet-stream` (what a browser sends for an unknown type; an empty part type never reaches the server) and with `text/x-markdown` mime. |
 | #118 | Track E. Comment: after B, the API also accepts PDF and DOCX. |
 | #25 | In: acceptance test added; closed by B. |
 | #78 | Not B's: pipeline failure paths. Relabel `spec-f`, stays deferred; comment. |
@@ -141,15 +143,15 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 
 ## Testing (rule 7: no network; `FakeParser`, `FakeEmbedder`, `FakeChatModel`, inline queue, fake HTTP server)
 
-**Recorded response.** `packages/core/src/parser/__fixtures__/llamaparse-household-budget.json`: the result JSON (per-page markdown) for `fixtures/household-budget-2026.pdf`. The user records it once by hand with a real key (steps in the fixtures README) and checks it holds nothing beyond the made-up fixture content. Until then, the builder writes it by hand from the PDF's content in the same shape, so B isn't blocked. DOCX is tested with synthetic server responses only (routing, pages kept, no page numbers → page 1); a DOCX recording is optional and blocks nothing. *My call (builder check).*
+**Recorded response.** `packages/core/src/parser/__fixtures__/llamaparse-household-budget.json`: the result JSON (per-page markdown) for `fixtures/household-budget-2026.pdf`. The user records it once by hand with a real key (steps in `packages/core/src/parser/__fixtures__/README.md`; the top-level `fixtures/README.md` is outside B's lane) and checks it holds nothing beyond the made-up fixture content. Until then, the builder writes it by hand from the PDF's content in the same shape, so B isn't blocked. DOCX is tested with synthetic server responses only (routing, pages kept, no page numbers → page 1); a DOCX recording is optional and blocks nothing. *My call (builder check).*
 
-**Fake LlamaParse server.** `http.createServer` on port 0 implementing upload, status and result (and delete) endpoints, with scripts: immediate success; pending → success; never finishes (deadline, with a short test timeout); 5xx; 429; 401; job error status; malformed JSON; delete fails.
+**Fake LlamaParse server.** `packages/core/src/parser/fake-llamaparse-server.ts` (not `__fixtures__/`, which the core tsconfig excludes from the build that the tests typecheck against): `http.createServer` on 127.0.0.1 port 0 implementing upload, status and result (and delete) endpoints, with scripts: immediate success; pending → success; never finishes (deadline, with a short test timeout); 5xx; 429; 401; job error status; malformed JSON; delete fails.
 
 **Parser**
 - Routing table: every cell of the routing and failure tables above, PDF and DOCX, key and no key.
 - Request body is the same constant options for two different files; caching disabled flag present; no free-text option.
 - Delete is called after success, after job error and after timeout; a failed delete doesn't fail the parse; logs contain no filename or text (spy on the logger).
-- Page numbers from the recording are kept; empty pages dropped; all empty → `EmptyDocumentError`.
+- Page numbers from the recording are kept; empty pages dropped; pages sharing a number are merged in reading order; all empty → PDF falls back locally, DOCX → `EmptyDocumentError`.
 - NUL in LlamaParse output and in fallback output → removed, rest of the text unchanged, parse succeeds.
 - Fallback on the real `fixtures/household-budget-2026.pdf` via `unpdf` (local): 3 pages, "142.8" on page 1, "287.4" on page 2, "6,601.89" on page 3, warnings `['tables_degraded']`.
 - `fixtures/lease-with-injection.pdf` via the fallback: the injection sentence is present verbatim (contained, not filtered).
@@ -164,7 +166,7 @@ The parser never filters, rewrites or interprets document text: the lease's hidd
 
 **R4 (unit, B's lane):** recorded household-budget response → fake server → `LlamaParseParser` → `createChunker()`: every `isTable` chunk is a complete GFM table (checked by a small table parser in the test); no non-table chunk contains a delimiter line; the chunk containing "142.8" is page 1, "287.4" page 2, "6,601.89" page 3.
 
-**R4 (end to end, `apps/api/src/ask/r4-tables.test.ts`, test-only exception):** API built with `FakeParser` loaded with the recording's pages, the real chunker, `FakeEmbedder`, inline queue. Upload a PDF, ask "What was electricity in March?"; `FakeChatModel` quotes the passage containing 142.8 → answer cites page 1 of that version.
+**R4 (end to end, `apps/api/src/ask/r4-tables.test.ts`, test-only exception):** API built with `FakeParser` loaded with the recording's pages, the real chunker, a constant-vector test embedder, inline queue. (`FakeEmbedder` refuses this question: "March" against the table's "Mar" scores below `MIN_SCORE`, so the test gives every passage the same vector and lets keyword search rank the table.) Upload a PDF, ask "What was electricity in March?"; `FakeChatModel` quotes the passage containing 142.8 → answer cites page 1 of that version.
 
 **Pipeline (S2):** `FakeParser` with `tables_degraded` → version `ready` with `warnings: ['tables_degraded']` in `GET /documents/:id`; no warning → `[]`.
 
