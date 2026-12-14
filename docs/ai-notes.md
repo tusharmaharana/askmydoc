@@ -49,3 +49,7 @@ The first `TextParser` decoded uploads with a lenient UTF-8 decoder, so invalid 
 ## Web API client written before its tests (#58)
 
 The web `api.ts` client was written before its tests, breaking test-first, so its first test run could not show a real RED. Self-reported by the implementer, who moved the file aside, ran the tests to see them fail, then restored it to get GREEN.
+
+## BOM-less UTF-16 check skipped files with whitespace low bytes (#81)
+
+The first UTF-16 heuristic in `TextParser` only flagged ASCII text with no whitespace anywhere. Very common characters such as 不 (U+4E0D), 上 (U+4E0A), 下 and 三 have an ASCII whitespace low byte, so BOM-less UTF-16 containing them passed the check and was stored as garbage, the bug #81 was meant to fix. Caught by the task review, which reproduced it with `'不是中字'.repeat(25)`. Fixed by counting whitespace only at the offsets where a UTF-16 character's high byte sits (odd for LE, even for BE), with LE and BE test rows containing 不 and 上 and an English prose row that must still parse.

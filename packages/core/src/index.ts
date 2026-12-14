@@ -47,10 +47,10 @@ export {
 export {
   EmptyDocumentError,
   ParserError,
-  TextParser,
   UnreadableFileError,
   UnsupportedTypeError,
-} from './parser/text-parser';
+} from './parser/errors';
+export { TextParser } from './parser/text-parser';
 export {
   createModels,
   ModelError,
