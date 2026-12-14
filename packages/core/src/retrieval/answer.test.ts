@@ -79,6 +79,38 @@ describe('answerQuestion', () => {
     expect(script).not.toHaveBeenCalled();
   });
 
+  it('refuses with no_evidence when there are hits but no best similarity', async () => {
+    const { ask, script } = setup({ bestSimilarity: null });
+    expect(await ask()).toEqual(refusal('no_evidence'));
+    expect(script).not.toHaveBeenCalled();
+  });
+
+  it('refuses a strong keyword-only hit whose vector similarity is low', async () => {
+    const keywordHit = passage(1, { similarity: 0.2, score: 1 / 61 + 1 / 61 });
+    const { ask, script } = setup({ hits: [keywordHit], bestSimilarity: 0.2 });
+    expect(await ask()).toEqual(refusal('no_evidence'));
+    expect(script).not.toHaveBeenCalled();
+  });
+
+  it('asks the model when the best similarity is exactly MIN_SCORE', async () => {
+    const { ask, script } = setup({ bestSimilarity: MIN_SCORE });
+    await ask();
+    expect(script).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an embedder vector whose length is not dim, before searching', async () => {
+    const inner = new FakeEmbedder(8);
+    const embedder: Embedder = {
+      model: inner.model,
+      dim: 8,
+      embed: async (texts) => (await inner.embed(texts)).map((v) => [...v, 0]),
+    };
+    const { ask, search, script } = setup({ embedder });
+    await expect(ask()).rejects.toThrow(RangeError);
+    expect(search).not.toHaveBeenCalled();
+    expect(script).not.toHaveBeenCalled();
+  });
+
   it('prompts at temperature 0 in JSON mode with passages wrapped as data', async () => {
     const { ask, script } = setup();
     await ask('What is in passage two?');

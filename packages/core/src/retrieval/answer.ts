@@ -50,7 +50,13 @@ export async function answerQuestion(
   deps: AnswerDeps,
 ): Promise<AskResponse> {
   const [vector] = await deps.embedder.embed([question]);
-  const { hits, bestSimilarity } = await deps.search(userId, vector!, question, TOP_K);
+  // A wrong-length vector means a misconfigured embedder; fail loudly rather than search with it.
+  if (vector?.length !== deps.embedder.dim) {
+    throw new RangeError(
+      `embedder returned a vector of length ${vector?.length}, expected ${deps.embedder.dim}`,
+    );
+  }
+  const { hits, bestSimilarity } = await deps.search(userId, vector, question, TOP_K);
   // Gated on vector similarity, not the fused score, so a keyword match alone never lets a
   // question through. Negated >= so a NaN (e.g. from a zero-length vector) refuses too.
   if (hits.length === 0 || bestSimilarity === null || !(bestSimilarity >= MIN_SCORE)) {
