@@ -57,3 +57,7 @@ The first UTF-16 heuristic in `TextParser` only flagged ASCII text with no white
 ## LlamaParse upload name and duplicate page numbers (#130)
 
 The first `LlamaParseParser` named the upload `document` plus `extname(filename)`. Because the resolved mime can come from the header, a name like `Smith family.Jan 2026` leaked `document.jan 2026` to LlamaParse, and a file with no extension went up as `document`, which LlamaParse may reject, permanently for a DOCX. `toParsedPages` could also emit two pages with the same number (a repeated `page_number`, or unnumbered pages in a mixed result put on page 1). `version_pages` is keyed by page, so the save would fail, retry and end "processing failed" without ever falling back. Caught by the task review. Fixed by naming the upload from the resolved mime only (`document.pdf` / `document.docx`, other types rejected before sending), and by merging pages that share a number in reading order, with tests for odd and missing extensions and for both duplicate cases.
+
+## `unpdf` pinned to a release that needs Node 24 (#129, #145)
+
+The local PDF fallback pinned `unpdf` 2.2.3, picked as the newest release that was more than two weeks old, without checking its runtime support. The whole 2.x line targets Node.js 24+ (2.0.0–2.2.2 declare `engines.node >=24`; 2.2.3 just omits the field, so `engine-strict` stayed silent), while the project runs Node 22 LTS. Every review missed it; the user caught it on the PR. Fixed by pinning 1.9.1, the last release declaring `engines.node >=22`; the parser code and its tests needed no change.
