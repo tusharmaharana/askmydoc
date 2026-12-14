@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedPage } from '../interfaces';
-import { SimpleChunker } from './simple-chunker';
+import { CHUNK_CHARS, SimpleChunker } from './simple-chunker';
 import { TableAwareChunker } from './table-aware-chunker';
 
 const chunker = new TableAwareChunker();
@@ -64,5 +64,46 @@ describe('TableAwareChunker', () => {
       [4, true],
       [4, false],
     ]);
+  });
+
+  describe('oversized tables', () => {
+    const PREFIX = '## Ledger\n\nAll transactions this year:';
+    const HEADER = '| Date | Payee | Amount |';
+    const LEDGER_DELIMITER = '|---|---|--:|';
+    const HEAD = `${PREFIX}\n\n${HEADER}\n${LEDGER_DELIMITER}\n`;
+
+    function partRows(text: string): string[] {
+      expect(text.startsWith(HEAD)).toBe(true);
+      return text.slice(HEAD.length).split('\n');
+    }
+
+    it('splits by whole rows, repeating prefix, header and delimiter in every part', () => {
+      const rows = Array.from(
+        { length: 200 },
+        (_, i) => `| 2026-01-${String(i).padStart(3, '0')} | Payee ${i} | ${i}.00 |`,
+      );
+      const markdown = `${PREFIX}\n\n${[HEADER, LEDGER_DELIMITER, ...rows].join('\n')}`;
+      const tables = chunker.chunk([{ page: 3, markdown }]).filter((d) => d.isTable);
+
+      expect(tables.length).toBeGreaterThan(1);
+      for (const part of tables) {
+        expect(part.text.length).toBeLessThanOrEqual(CHUNK_CHARS);
+        expect(part.page).toBe(3);
+      }
+      expect(tables.flatMap((part) => partRows(part.text))).toEqual(rows);
+    });
+
+    it('keeps a row too long for any part whole in its own part, with the header', () => {
+      const giant = `| 2026-02-01 | ${'x'.repeat(5000)} | 1.00 |`;
+      const before = '| 2026-01-31 | Shop | 2.00 |';
+      const after = '| 2026-02-02 | Cafe | 3.00 |';
+      const markdown = `${PREFIX}\n\n${[HEADER, LEDGER_DELIMITER, before, giant, after].join('\n')}`;
+      const drafts = chunker.chunk([{ page: 1, markdown }]);
+      const tables = drafts.filter((d) => d.isTable);
+
+      expect(tables.map((part) => partRows(part.text))).toEqual([[before], [giant], [after]]);
+      expect(tables[1]!.text.length).toBeGreaterThan(CHUNK_CHARS);
+      expect(drafts.map((d) => d.ordinal)).toEqual(drafts.map((_, i) => i));
+    });
   });
 });
