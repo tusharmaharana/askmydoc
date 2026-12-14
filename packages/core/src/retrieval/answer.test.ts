@@ -111,6 +111,14 @@ describe('answerQuestion', () => {
     });
   });
 
+  it('refuses with no_evidence when the cited passage is only whitespace', async () => {
+    const { ask } = setup({
+      hits: [passage(1, { text: '   \n ' })],
+      reply: () => '{"answer": "Something.", "passage": 1}',
+    });
+    expect(await ask()).toEqual(refusal('no_evidence'));
+  });
+
   it('refuses with no_evidence when the model picks no passage', async () => {
     const { ask } = setup({ reply: () => '{"answer": "Not in the documents.", "passage": null}' });
     expect(await ask()).toEqual(refusal('no_evidence'));

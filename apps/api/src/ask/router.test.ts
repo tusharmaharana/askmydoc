@@ -14,7 +14,7 @@ import {
   setVersionStatus,
 } from '@askmydoc/db';
 import { truncateUserData } from '@askmydoc/db/testing';
-import { ApiError, AskResponse } from '@askmydoc/shared';
+import { ApiError, AskBody, AskResponse } from '@askmydoc/shared';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -154,7 +154,10 @@ describe('POST /api/ask', () => {
   ])('rejects %s with 400 validation', async (_, body) => {
     const res = await ask(app(), randomUUID(), body);
     expect(res.status).toBe(400);
-    expect(ApiError.parse(res.body).error.code).toBe('validation');
+    expect(ApiError.parse(res.body).error).toMatchObject({
+      code: 'validation',
+      message: `question must be 1 to ${AskBody.shape.question.maxLength} characters`,
+    });
   });
 
   it('requires a signed-in user', async () => {

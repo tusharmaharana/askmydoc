@@ -21,6 +21,8 @@ export interface SearchHit {
  * Spec 1 ships vector-only search: `score` is the cosine similarity (1 - cosine distance)
  * to `queryEmbedding`, and `queryText` is accepted but ignored. Track D adds keyword
  * search on `queryText` without changing this signature. Runs inside withUser(userId, …).
+ * @throws RangeError if `limit` is not an integer in 1–50 or `queryEmbedding` has a
+ * non-finite element; a wrong-length `queryEmbedding` is rejected by Postgres.
  * @returns at most `limit` hits, most relevant first.
  */
 export async function searchChunks(
@@ -29,6 +31,12 @@ export async function searchChunks(
   _queryText: string,
   limit: number,
 ): Promise<SearchHit[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new RangeError(`limit must be an integer from 1 to 50, got ${limit}`);
+  }
+  if (!queryEmbedding.every(Number.isFinite)) {
+    throw new RangeError('queryEmbedding must contain only finite numbers');
+  }
   return withUser(userId, async (tx) => {
     const candidates = await searchVectorCandidates(tx, userId, queryEmbedding, limit);
     return candidates.map(({ similarity, ...hit }) => ({ ...hit, score: similarity }));

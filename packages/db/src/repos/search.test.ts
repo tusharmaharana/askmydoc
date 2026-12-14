@@ -167,6 +167,26 @@ describe('searchChunks', () => {
   it('returns nothing for a user with no documents', async () => {
     expect(await searchChunks(await newUser(), query, '', 10)).toEqual([]);
   });
+
+  it.each([0, 51, 2.5])('rejects limit %s', async (limit) => {
+    await expect(searchChunks(await newUser(), query, '', limit)).rejects.toThrow(RangeError);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'rejects a query embedding containing %s',
+    async (bad) => {
+      const embedding = vec({ 0: 1, 1: bad });
+      await expect(searchChunks(await newUser(), embedding, '', 5)).rejects.toThrow(RangeError);
+    },
+  );
+
+  it('rejects a query embedding of the wrong length', async () => {
+    const userId = await newUser();
+    // Postgres checks vector dimensions only when it compares against a row.
+    await activeDocument(userId, 'Doc', [chunk(0, 'a', vec({ 0: 1 }))]);
+
+    await expect(searchChunks(userId, query.slice(1), '', 5)).rejects.toThrow();
+  });
 });
 
 describe('searchVectorCandidates', () => {
