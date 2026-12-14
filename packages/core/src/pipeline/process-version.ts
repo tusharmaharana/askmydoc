@@ -5,6 +5,7 @@ import type {
   DocumentParser,
   Embedder,
   FileStore,
+  ParsedDocument,
   ParsedPage,
 } from '../interfaces';
 import { ModelsUnavailableError } from '../models/openai-compatible';
@@ -13,7 +14,7 @@ import {
   ParserError,
   UnreadableFileError,
   UnsupportedTypeError,
-} from '../parser/text-parser';
+} from '../parser/errors';
 import type { Job } from '../queue/job-queue';
 
 /** Processing status of a version, as stored by the versions repo. */
@@ -44,7 +45,7 @@ export interface ProcessVersionDeps {
     userId: string,
     versionId: string,
     status: PipelineVersionStatus,
-    details?: { error?: string | null },
+    details?: { error?: string | null; warnings?: string[] },
   ): Promise<boolean>;
   /** Replaces the version's pages; does nothing for a version not found for this user. */
   savePages(userId: string, versionId: string, pages: ParsedPage[]): Promise<void>;
@@ -133,14 +134,15 @@ async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersi
   }
   if (!(await deps.setVersionStatus(userId, versionId, 'processing'))) return;
 
-  let pages: ParsedPage[];
+  let parsed: ParsedDocument;
   try {
-    pages = await parse(deps, version);
+    parsed = await parse(deps, version);
   } catch (error) {
     if (!(error instanceof ParserError)) throw error;
     await deps.setVersionStatus(userId, versionId, 'failed', { error: permanentMessage(error) });
     return;
   }
+  const { pages, warnings } = parsed;
   await deps.savePages(userId, versionId, pages);
 
   const drafts = (deps.chunker ?? createChunker()).chunk(pages);
@@ -151,11 +153,11 @@ async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersi
     drafts.map((draft, i) => ({ ...draft, embedding: embeddings[i]! })),
   );
 
-  if (!(await deps.setVersionStatus(userId, versionId, 'ready'))) return;
+  if (!(await deps.setVersionStatus(userId, versionId, 'ready', { warnings }))) return;
   await deps.activateVersion(userId, version.documentId, versionId);
 }
 
-async function parse(deps: ProcessVersionDeps, version: PipelineVersion): Promise<ParsedPage[]> {
+async function parse(deps: ProcessVersionDeps, version: PipelineVersion): Promise<ParsedDocument> {
   let file: Buffer;
   try {
     file = await deps.files.get(version.storagePath);

@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   BullJobQueue,
+  checkLlamaParseKey,
   createModels,
+  createParser,
   LocalFileStore,
   loadConfig,
   markVersionFailedAfterRetries,
@@ -13,7 +15,7 @@ import {
   readJobTimeoutMs,
   rescanUnfinished,
   resumePending,
-  TextParser,
+  type AppConfig,
   type BullJobQueueOptions,
   type Job,
   type JobQueue,
@@ -70,7 +72,7 @@ function registerPipeline(queue: JobQueue, deps: AppDeps): void {
     savePages,
     saveChunks,
     activateVersion,
-    parser: new TextParser(),
+    parser: createParser({ llamaParse: deps.config.llamaParse && { ...deps.config.llamaParse } }),
     embedder: deps.models.embedder,
     files: deps.fileStore,
   };
@@ -84,6 +86,31 @@ export function logJobFailure(error: unknown, job: Job): void {
   const reason = (error as { reason?: unknown } | undefined)?.reason;
   const detail = typeof reason === 'string' ? `${name} (${reason})` : name;
   console.error(`job ${job.kind} for version ${job.versionId} failed: ${detail}`);
+}
+
+// A parse that may run as long as the whole attempt would leave no time to chunk and embed.
+function checkLlamaParseTimeout(config: AppConfig, jobTimeoutMs: number): void {
+  if (config.llamaParse && config.llamaParse.timeoutMs >= jobTimeoutMs) {
+    throw new StartupError(
+      `LLAMA_PARSE_TIMEOUT_MS (${config.llamaParse.timeoutMs}) must be below JOB_TIMEOUT_MS ` +
+        `(${jobTimeoutMs}), so a parse leaves time to chunk and embed.`,
+    );
+  }
+}
+
+// The key is checked without delaying startup: without LlamaParse the API still serves text and
+// local PDF parsing.
+function warnOnLlamaParseKey(config: AppConfig): void {
+  if (!config.llamaParse) return;
+  void checkLlamaParseKey(config.llamaParse).then((result) => {
+    if (result === 'rejected') {
+      console.warn('!!! LlamaParse key rejected; PDFs fall back to local text, DOCX fails. !!!');
+    } else if (result === 'unreachable') {
+      console.warn(
+        'LlamaParse is unreachable; until it is, PDFs fall back to local text and DOCX fails.',
+      );
+    }
+  });
 }
 
 async function connectBullQueue(options: ServerOptions, jobTimeoutMs: number) {
@@ -112,6 +139,7 @@ async function connectBullQueue(options: ServerOptions, jobTimeoutMs: number) {
 export async function startServer(options: ServerOptions): Promise<StartedServer> {
   const config = loadConfig(options.env);
   const jobTimeoutMs = readJobTimeoutMs(options.env);
+  checkLlamaParseTimeout(config, jobTimeoutMs);
   const fakeAuth = resolveFakeAuth(options.env);
   checkGithubEnv(options.env, fakeAuth);
   const webOrigin = resolveWebOrigin(options.env);
@@ -157,6 +185,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
     const server = createApp(deps).listen(options.port, resolveHost(options.env));
     await once(server, 'listening');
 
+    warnOnLlamaParseKey(config);
     // Model reachability is not a startup condition: warn and keep serving.
     void modelsReachability(deps.models.embedder).then((models) => {
       if (models === 'down') {

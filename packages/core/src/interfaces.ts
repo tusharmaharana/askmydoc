@@ -27,13 +27,22 @@ export interface Embedder {
 /** One page of a parsed document, as markdown (tables as markdown tables). Pages are numbered from 1. */
 export type ParsedPage = { page: number; markdown: string };
 
+/**
+ * Something the parser could only do in a reduced way, stored on the version so the user can be told.
+ * `tables_degraded`: the PDF was read without LlamaParse, so its tables may have lost their structure.
+ */
+export type VersionWarning = 'tables_degraded';
+
+/** A parsed file: its markdown pages and any warnings about how it was read. */
+export type ParsedDocument = { pages: ParsedPage[]; warnings: VersionWarning[] };
+
 /** Turns an uploaded file into markdown pages. Implementations: spec B's parser, and `FakeParser` in tests. */
 export interface DocumentParser {
   /**
-   * Parses `file` into pages.
+   * Parses `file` into pages, with warnings when it could only be read in a reduced way.
    * @param mime the type the browser sent; may be empty or unknown, in which case `filename`'s extension decides.
    */
-  parse(file: Buffer, mime: string, filename: string): Promise<ParsedPage[]>;
+  parse(file: Buffer, mime: string, filename: string): Promise<ParsedDocument>;
 }
 
 /** A chunk ready to embed. `ordinal` orders chunks within a version, from 0; `page` is the source page. */

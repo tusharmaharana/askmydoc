@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
-import { ModelsUnavailableError, type FileStore, type Job } from '@askmydoc/core';
+import {
+  checkLlamaParseKey,
+  ModelsUnavailableError,
+  type FileStore,
+  type Job,
+} from '@askmydoc/core';
 import { closeConnections } from '@askmydoc/db';
 import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { Queue } from 'bullmq';
@@ -12,7 +17,14 @@ import postgres from 'postgres';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logJobFailure, startServer, type StartedServer } from './server';
+import { StartupError } from './startup';
 import { failingEmbedder, testDeps, testEnv } from './test-deps';
+
+// The boot key check would call the LlamaParse cloud (rule 7).
+vi.mock('@askmydoc/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@askmydoc/core')>()),
+  checkLlamaParseKey: vi.fn(),
+}));
 
 let started: StartedServer | undefined;
 
@@ -20,6 +32,7 @@ afterEach(async () => {
   await started?.close();
   started = undefined;
   vi.restoreAllMocks();
+  vi.mocked(checkLlamaParseKey).mockReset();
 });
 afterAll(closeConnections);
 beforeEach(truncateUserData);
@@ -246,6 +259,63 @@ describe('startServer', () => {
       select status, (select count(*)::int from chunks where version_id = v.id) as chunks
       from document_versions v where id = ${versionId} and user_id = ${userId}`);
     expect(row).toEqual({ status: 'ready', chunks: 1 });
+  });
+
+  describe('LlamaParse', () => {
+    const llamaEnv = { ...testEnv, LLAMA_CLOUD_API_KEY: 'llx-secret-key' };
+
+    it.each(['600000', '700000'])(
+      'refuses to start when LLAMA_PARSE_TIMEOUT_MS=%s is not below the job timeout',
+      async (timeout) => {
+        const env = { ...llamaEnv, LLAMA_PARSE_TIMEOUT_MS: timeout, JOB_TIMEOUT_MS: '600000' };
+        const refusal = startServer(options(env));
+        await expect(refusal).rejects.toBeInstanceOf(StartupError);
+        await expect(refusal).rejects.toThrow(/LLAMA_PARSE_TIMEOUT_MS.*JOB_TIMEOUT_MS/);
+        expect(checkLlamaParseKey).not.toHaveBeenCalled();
+      },
+    );
+
+    it('starts and warns loudly when the key is rejected, without logging the key', async () => {
+      vi.mocked(checkLlamaParseKey).mockResolvedValue('rejected');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      started = await startServer(options(llamaEnv));
+
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'LlamaParse key rejected; PDFs fall back to local text, DOCX fails',
+          ),
+        ),
+      );
+      expect(checkLlamaParseKey).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKey: 'llx-secret-key', timeoutMs: 300000 }),
+      );
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('llx-secret-key');
+      expect((await request(started.server).get('/api/health')).status).toBe(200);
+    });
+
+    it('starts and warns softly when LlamaParse is unreachable', async () => {
+      vi.mocked(checkLlamaParseKey).mockResolvedValue('unreachable');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      started = await startServer(options(llamaEnv));
+
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/LlamaParse.*unreachable/)),
+      );
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('key rejected'));
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('llx-secret-key');
+    });
+
+    it('starts without waiting for the key check', async () => {
+      vi.mocked(checkLlamaParseKey).mockReturnValue(new Promise(() => {}));
+      started = await startServer(options(llamaEnv));
+      expect(checkLlamaParseKey).toHaveBeenCalledOnce();
+    });
+
+    it('does not check a key when none is set', async () => {
+      started = await startServer(options(testEnv));
+      expect(checkLlamaParseKey).not.toHaveBeenCalled();
+    });
   });
 
   describe.skipIf(!process.env.REDIS_URL)('on Redis (needs REDIS_URL)', () => {

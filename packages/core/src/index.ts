@@ -1,5 +1,6 @@
 export { createChunker } from './chunker/create-chunker';
 export { SimpleChunker } from './chunker/simple-chunker';
+export { TableAwareChunker } from './chunker/table-aware-chunker';
 export { ConfigError, loadConfig, type AppConfig } from './config/env';
 export { PRESET_NAMES, type Preset, type PresetName } from './config/presets';
 export {
@@ -27,7 +28,9 @@ export type {
   DocumentParser,
   Embedder,
   FileStore,
+  ParsedDocument,
   ParsedPage,
+  VersionWarning,
 } from './interfaces';
 export { FakeChatModel, type ChatScript } from './fakes/chat';
 export { FakeChunker } from './fakes/chunker';
@@ -42,13 +45,19 @@ export {
   type Passage,
   type SearchPassages,
 } from './retrieval/answer';
+export { createParser } from './parser/create-parser';
 export {
   EmptyDocumentError,
   ParserError,
-  TextParser,
   UnreadableFileError,
   UnsupportedTypeError,
-} from './parser/text-parser';
+} from './parser/errors';
+export {
+  checkLlamaParseKey,
+  toParsedPages,
+  type LlamaParseOptions,
+} from './parser/llamaparse-parser';
+export { TextParser } from './parser/text-parser';
 export {
   createModels,
   ModelError,

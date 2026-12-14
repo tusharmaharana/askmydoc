@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createChunker } from './create-chunker';
 import { CHUNK_CHARS, OVERLAP_CHARS, SimpleChunker } from './simple-chunker';
+import { TableAwareChunker } from './table-aware-chunker';
 
 const chunker = new SimpleChunker();
 
@@ -99,7 +100,7 @@ describe('SimpleChunker', () => {
 });
 
 describe('createChunker', () => {
-  it('returns the SimpleChunker', () => {
-    expect(createChunker()).toBeInstanceOf(SimpleChunker);
+  it('returns the TableAwareChunker', () => {
+    expect(createChunker()).toBeInstanceOf(TableAwareChunker);
   });
 });

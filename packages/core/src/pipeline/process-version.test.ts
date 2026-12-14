@@ -3,7 +3,9 @@ import { createChunker } from '../chunker/create-chunker';
 import { FakeEmbedder } from '../fakes/embedder';
 import type { Embedder, FileStore } from '../interfaces';
 import { ModelError, ModelsUnavailableError } from '../models/openai-compatible';
-import { ParserError, TextParser } from '../parser/text-parser';
+import { FakeParser } from '../fakes/parser';
+import { ParserError } from '../parser/errors';
+import { TextParser } from '../parser/text-parser';
 import type { Job } from '../queue/job-queue';
 import {
   markVersionFailedAfterRetries,
@@ -95,12 +97,31 @@ describe('processVersion', () => {
     );
     expect(repos.setVersionStatus.mock.calls).toEqual([
       [USER, VERSION, 'processing'],
-      [USER, VERSION, 'ready'],
+      [USER, VERSION, 'ready', { warnings: [] }],
     ]);
     expect(repos.activateVersion).toHaveBeenCalledWith(USER, DOCUMENT, VERSION);
     expect(repos.setVersionStatus.mock.invocationCallOrder[1]).toBeLessThan(
       repos.activateVersion.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("stores the parser's warnings on the version when it becomes ready", async () => {
+    const { deps, repos, run } = setup();
+    const pages = [{ page: 1, markdown: 'Some text.' }];
+    deps.parser = new FakeParser(pages, ['tables_degraded']);
+    await run();
+    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready', {
+      warnings: ['tables_degraded'],
+    });
+  });
+
+  it('stores an empty warning list when the parser reports none', async () => {
+    const { deps, repos, run } = setup();
+    deps.parser = new FakeParser([{ page: 1, markdown: 'Some text.' }]);
+    await run();
+    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready', {
+      warnings: [],
+    });
   });
 
   it("passes the job's userId as the first argument of every repo call", async () => {
@@ -174,7 +195,9 @@ describe('processVersion', () => {
     await run();
     expect(repos.savePages).toHaveBeenCalled();
     expect(repos.saveChunks).toHaveBeenCalled();
-    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready');
+    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready', {
+      warnings: [],
+    });
     expect(repos.activateVersion).toHaveBeenCalledWith(USER, DOCUMENT, VERSION);
   });
 

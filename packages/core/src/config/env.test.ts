@@ -93,4 +93,33 @@ describe('loadConfig', () => {
     const openai = loadConfig({ MODEL_PROVIDER: 'openai', OPENAI_API_KEY: 'k', EMBED_DIM: '1024' });
     expect(openai.preset.embedDim).toBe(1536);
   });
+
+  describe('LlamaParse', () => {
+    const base = { MODEL_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test' };
+
+    it.each([undefined, '', '   '])('is off when LLAMA_CLOUD_API_KEY is %j', (key) => {
+      expect(loadConfig({ ...base, LLAMA_CLOUD_API_KEY: key }).llamaParse).toBeUndefined();
+    });
+
+    it('is on with the default 5 minute parse timeout when the key is set', () => {
+      expect(loadConfig({ ...base, LLAMA_CLOUD_API_KEY: ' llx-test ' }).llamaParse).toEqual({
+        apiKey: 'llx-test',
+        timeoutMs: 300_000,
+      });
+    });
+
+    it('reads LLAMA_PARSE_TIMEOUT_MS', () => {
+      const config = loadConfig({
+        ...base,
+        LLAMA_CLOUD_API_KEY: 'llx-test',
+        LLAMA_PARSE_TIMEOUT_MS: '120000',
+      });
+      expect(config.llamaParse?.timeoutMs).toBe(120_000);
+    });
+
+    it.each(['abc', '0', '-5', '1.5'])('rejects LLAMA_PARSE_TIMEOUT_MS=%s', (value) => {
+      const env = { ...base, LLAMA_CLOUD_API_KEY: 'llx-test', LLAMA_PARSE_TIMEOUT_MS: value };
+      expect(configError(env).message).toContain('LLAMA_PARSE_TIMEOUT_MS');
+    });
+  });
 });

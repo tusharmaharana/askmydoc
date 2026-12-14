@@ -10,7 +10,12 @@ const upload = multer({
   defParamCharset: 'utf8',
 }).single('file');
 
-const ACCEPTED_MIMES: readonly CanonicalMime[] = ['text/plain'];
+const ACCEPTED_MIMES: readonly CanonicalMime[] = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+  'text/markdown',
+];
 
 export interface ReceivedUpload {
   file: Express.Multer.File;
@@ -40,7 +45,11 @@ export function receiveUpload(req: Request, res: Response): Promise<ReceivedUplo
       const mime = resolveMime(file.mimetype, file.originalname);
       if (!mime || !ACCEPTED_MIMES.includes(mime)) {
         return reject(
-          new HttpError(415, 'unsupported_type', 'Only .txt files can be uploaded for now'),
+          new HttpError(
+            415,
+            'unsupported_type',
+            'Only PDF, DOCX, TXT and Markdown files can be uploaded.',
+          ),
         );
       }
       resolve({ file, mime });
