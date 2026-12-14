@@ -1,20 +1,23 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { closeConnections } from '@askmydoc/db';
+import * as db from '@askmydoc/db';
+import { closeConnections, createSession } from '@askmydoc/db';
 import { ownerDb, truncateUserData } from '@askmydoc/db/testing';
 import { ApiError, Me } from '@askmydoc/shared';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { fakeGithub, testDeps } from '../test-deps';
 import type { GithubClient, GithubProfile } from './github-client';
+import * as session from './session';
 
 const WEB = 'http://localhost:3000';
 
 afterAll(closeConnections);
 beforeEach(truncateUserData);
+afterEach(() => vi.restoreAllMocks());
 
 function profile(): GithubProfile {
   return {
@@ -86,6 +89,7 @@ describe('GET /api/auth/github/callback', () => {
     ['mismatched state', 'code=c&state=abc', 'abd'],
     ['missing state param', 'code=c', 'abc'],
     ['repeated state param', 'code=c&state=abc&state=abc', 'abc'],
+    ['state of a different length', 'code=c&state=abcd', 'abc'],
   ])('answers 400 on a %s and clears the state cookie', async (_, query, cookie) => {
     const exchangeCode = vi.fn();
     const res = await callback(app({ exchangeCode }), query, cookie);
@@ -162,7 +166,7 @@ describe('GET /api/auth/github/callback', () => {
     const first = await signIn(a);
     const second = await signIn(a);
     const me = (sid: string) => request(a).get('/api/auth/me').set('Cookie', `sid=${sid}`);
-    expect((await me(first.sid)).body.id).toBe((await me(second.sid)).body.id);
+    expect(Me.parse((await me(first.sid)).body).id).toBe(Me.parse((await me(second.sid)).body).id);
   });
 
   it('never redirects to the API port, only to WEB_ORIGIN', async () => {
@@ -195,6 +199,104 @@ describe('GET /api/auth/github/callback', () => {
   });
 });
 
+describe('callback hardening', () => {
+  const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
+  const sessionIds = async () =>
+    (await ownerDb().execute<{ id: string }>(sql`select id from sessions`)).map((r) => r.id);
+  const meId = async (a: Target, sid: string) =>
+    Me.parse((await request(a).get('/api/auth/me').set('Cookie', `sid=${sid}`)).body).id;
+
+  async function reLogin(a: Target, cookie: string) {
+    const { state } = await startSignIn(a);
+    return request(a)
+      .get(`/api/auth/github/callback?code=c&state=${state}`)
+      .set('Cookie', `oauth_state=${state}; ${cookie}`);
+  }
+
+  it('compares state with sameToken', async () => {
+    const spy = vi.spyOn(session, 'sameToken');
+    const a = app();
+    const { state } = await startSignIn(a);
+    await callback(a, `code=c&state=${state}`, state);
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy).toHaveBeenCalledWith(state, state);
+  });
+
+  it('re-login deletes the previous session', async () => {
+    const github = profile();
+    const a = app({ getUser: () => Promise.resolve(github) });
+    const { sid: t1 } = await signIn(a);
+    const res = await reLogin(a, `sid=${t1}`);
+    expect(res.status).toBe(302);
+    const t2 = cookieValue(res, 'sid');
+    expect(t2).not.toBe(t1);
+    expect(await sessionIds()).not.toContain(hashOf(t1));
+    expect((await request(a).get('/api/auth/me').set('Cookie', `sid=${t1}`)).status).toBe(401);
+  });
+
+  it("re-login keeps other browsers' sessions", async () => {
+    const github = profile();
+    const a = app({ getUser: () => Promise.resolve(github) });
+    const { sid: t1 } = await signIn(a);
+    const other = session.newToken();
+    await createSession(hashOf(other), await meId(a, t1), new Date(Date.now() + 60_000));
+    await reLogin(a, `sid=${t1}`);
+    expect(await sessionIds()).toContain(hashOf(other));
+  });
+
+  it('re-login with an unknown sid still signs in', async () => {
+    const res = await reLogin(app(), 'sid=unknown-token');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`${WEB}/`);
+    expect(cookieValue(res, 'sid')).not.toBe('unknown-token');
+  });
+
+  it('re-login with an expired sid still signs in', async () => {
+    const a = app();
+    const { sid } = await signIn(a);
+    const expired = session.newToken();
+    const past = new Date(Date.now() - 86_400_000);
+    await createSession(session.sessionIdFor(expired), await meId(a, sid), past);
+    const res = await reLogin(a, `sid=${expired}`);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`${WEB}/`);
+    expect(cookieValue(res, 'sid')).not.toBe(expired);
+  });
+
+  it('sign-in deletes expired sessions', async () => {
+    const a = app();
+    const { sid } = await signIn(a);
+    const expired = session.newToken();
+    await createSession(hashOf(expired), await meId(a, sid), new Date(Date.now() - 86_400_000));
+    await signIn(a);
+    expect(await sessionIds()).not.toContain(hashOf(expired));
+  });
+
+  it('sign-in succeeds when session cleanup fails', async () => {
+    vi.spyOn(db, 'deleteExpiredSessions').mockRejectedValue(new Error('x'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = app();
+    const { state } = await startSignIn(a);
+    const res = await callback(a, `code=c&state=${state}`, state);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`${WEB}/`);
+    const sid = cookieValue(res, 'sid');
+    expect(sid).toBeTruthy();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cleanup'), 'x');
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain(sid);
+    expect(logged).not.toContain(state);
+  });
+
+  it('a GitHub error param clears oauth_state', async () => {
+    const a = app();
+    const { state } = await startSignIn(a);
+    const res = await callback(a, `error=access_denied&state=${state}`, state);
+    expect(res.headers.location).toBe(`${WEB}/?signin=failed`);
+    expect(cookieNamed(res, 'oauth_state')).toMatch(/Expires=Thu, 01 Jan 1970/);
+  });
+});
+
 describe('GET /api/auth/me', () => {
   it('returns the session user as Me', async () => {
     const github = profile();
@@ -220,7 +322,7 @@ describe('GET /api/auth/me', () => {
     const id = randomUUID();
     const res = await request(app({}, true)).get('/api/auth/me').set('x-test-user-id', id);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id, login: `fake-${id}`, name: null, avatarUrl: null });
+    expect(Me.parse(res.body)).toEqual({ id, login: `fake-${id}`, name: null, avatarUrl: null });
   });
 });
 

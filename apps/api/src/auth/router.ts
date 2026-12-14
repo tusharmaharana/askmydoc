@@ -1,4 +1,10 @@
-import { createSession, deleteSession, getUser, upsertGithubUser } from '@askmydoc/db';
+import {
+  createSession,
+  deleteExpiredSessions,
+  deleteSession,
+  getUser,
+  upsertGithubUser,
+} from '@askmydoc/db';
 import type { Me } from '@askmydoc/shared';
 import { Router } from 'express';
 import type { AppDeps } from '../app';
@@ -8,6 +14,7 @@ import {
   cookieOptions,
   newToken,
   readCookie,
+  sameToken,
   SESSION_COOKIE,
   SESSION_TTL_MS,
   sessionIdFor,
@@ -36,7 +43,7 @@ export function createAuthRouter(deps: AppDeps): Router {
     res.clearCookie(STATE_COOKIE, stateCookie);
     const { state, code, error } = req.query;
     // The browser drops the state cookie after 10 minutes, so an expired one arrives as missing.
-    if (!expected || state !== expected) {
+    if (!expected || typeof state !== 'string' || !sameToken(state, expected)) {
       return sendError(res, 400, 'validation', 'Sign-in expired or was tampered with; try again');
     }
     if (error !== undefined || typeof code !== 'string') {
@@ -52,8 +59,17 @@ export function createAuthRouter(deps: AppDeps): Router {
     }
     // The access token is dropped here: read:user is needed only to sign in.
     const user = await upsertGithubUser(profile);
+    // Rotate: a session token planted in this browser before sign-in must not stay valid.
+    const previous = readCookie(req, SESSION_COOKIE);
+    if (previous) await deleteSession(sessionIdFor(previous));
     const token = newToken();
     await createSession(sessionIdFor(token), user.id, new Date(Date.now() + SESSION_TTL_MS));
+    try {
+      await deleteExpiredSessions();
+    } catch (err) {
+      // getSessionUser already rejects expired rows, so a failed sweep must not block sign-in.
+      console.warn('Session cleanup failed:', err instanceof Error ? err.message : err);
+    }
     res.cookie(SESSION_COOKIE, token, { ...sessionCookie, maxAge: SESSION_TTL_MS });
     res.redirect(toWeb('/'));
   });
