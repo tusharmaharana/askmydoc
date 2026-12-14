@@ -2,7 +2,7 @@ import { setVersionStatus } from '@askmydoc/db';
 import type { Response } from 'express';
 import type { AppDeps } from '../app';
 import { sendError } from '../middleware/error-handler';
-import { describeError } from './route-errors';
+import { describeError } from '../middleware/describe-error';
 
 const QUEUE_FAILED = 'could not queue processing';
 

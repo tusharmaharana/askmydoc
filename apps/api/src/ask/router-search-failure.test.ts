@@ -10,6 +10,7 @@ import { testDeps } from '../test-deps';
 
 // Proves the router adds nothing of the question to what it logs: the stub's error is clean,
 // as searchChunks' is (see search.test.ts), so any question text in the log came from /ask.
+// The shared error handler logs only the error's class and code (#116), never its message.
 const searchFailure = vi.hoisted(() => new Error('search failed: DrizzleQueryError (57014)'));
 
 vi.mock('@askmydoc/db', async (importOriginal) => ({
@@ -34,6 +35,7 @@ it('answers 500 internal and logs no question text when search fails', async () 
   expect(res.status).toBe(500);
   expect(ApiError.parse(res.body).error.code).toBe('internal');
   const output = logged.mock.calls.map((args) => format(...args)).join('\n');
-  expect(output).toContain(searchFailure.message);
+  expect(output).toContain('unhandled error: Error');
+  expect(output).not.toContain(searchFailure.message);
   expect(output).not.toContain('zebrasentinel');
 });

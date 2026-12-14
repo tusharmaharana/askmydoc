@@ -7,7 +7,6 @@ import { parseReply } from './reply';
 /** Below this best vector similarity the question counts as unanswered without asking the model. Track D tunes it. */
 export const MIN_SCORE = 0.5;
 export const TOP_K = 5;
-const QUOTE_CHARS = 300;
 
 /** A retrieved chunk with what a citation needs; `@askmydoc/db`'s `SearchHit` satisfies it. */
 export interface Passage {
@@ -79,13 +78,4 @@ export async function answerQuestion(
 
 function refuse(reason: 'no_evidence' | 'invalid_model_reply'): AskResponse {
   return { answer: '', citations: [], refused: true, reason };
-}
-
-/** The first ~300 characters of `text`, cut back to a word boundary so no word is split. */
-export function quoteOf(text: string): string {
-  const trimmed = text.trim();
-  if (trimmed.length <= QUOTE_CHARS) return trimmed;
-  const window = trimmed.slice(0, QUOTE_CHARS + 1);
-  const boundary = window.search(/\s\S*$/);
-  return (boundary > 0 ? window.slice(0, boundary) : trimmed.slice(0, QUOTE_CHARS)).trimEnd();
 }

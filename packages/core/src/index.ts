@@ -37,7 +37,6 @@ export { LocalFileStore } from './files/local-file-store';
 export {
   answerQuestion,
   MIN_SCORE,
-  quoteOf,
   TOP_K,
   type AnswerDeps,
   type Passage,
