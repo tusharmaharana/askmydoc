@@ -2,6 +2,7 @@ import { setVersionStatus } from '@askmydoc/db';
 import type { Response } from 'express';
 import type { AppDeps } from '../app';
 import { sendError } from '../middleware/error-handler';
+import { describeError } from './route-errors';
 
 const QUEUE_FAILED = 'could not queue processing';
 
@@ -21,7 +22,8 @@ export async function enqueueVersion(
     return true;
   } catch (error) {
     // Not retried here, so a job the rejected add may still have stored is never duplicated.
-    console.error(`could not queue version ${versionId}:`, error);
+    // A queue error can carry the command's args, i.e. the job data with the userId.
+    console.error(`could not queue version ${versionId}: ${describeError(error)}`);
   }
   try {
     // A rejected add may still have stored the job, and the worker may already be running it:
@@ -33,9 +35,7 @@ export async function enqueueVersion(
   } catch (error) {
     // The version stays `pending` with no job (or with the stored one); the boot resume of
     // unfinished versions (rescanUnfinished / resumePending) queues it on the next start.
-    console.error(
-      `could not mark version ${versionId} failed: ${error instanceof Error ? error.constructor.name : typeof error}`,
-    );
+    console.error(`could not mark version ${versionId} failed: ${describeError(error)}`);
   }
   sendError(res, 503, 'queue_unavailable', 'Processing could not be queued; try again');
   return false;

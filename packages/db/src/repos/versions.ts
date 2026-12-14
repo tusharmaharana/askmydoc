@@ -5,7 +5,7 @@ import { withUser } from '../with-user';
 import { notImplemented } from './not-implemented';
 
 // Each runs inside withUser(userId, …), so another user's version is never found:
-// callers answer 404, never 403. Track C implements the remaining stubs.
+// callers answer 404, never 403.
 
 /** Processing status of a version; only a `ready` version can be active. */
 export type VersionStatus = 'pending' | 'processing' | 'ready' | 'failed';

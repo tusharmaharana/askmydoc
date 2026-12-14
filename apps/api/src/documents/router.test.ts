@@ -272,6 +272,28 @@ describe('POST /api/documents', () => {
     expect(DocumentSummary.array().parse(list.body)).toMatchObject([{ latestStatus: 'ready' }]);
   });
 
+  it('logs only the version id and the queue error class and code when enqueue rejects', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const inner = inlineQueue();
+    const userId = randomUUID();
+    // ioredis attaches the failed command's args (the job data, with the userId) to its errors.
+    const queueError = Object.assign(new Error(`EVALSHA failed for {"userId":"${userId}"}`), {
+      code: 'ECONNRESET',
+      command: { name: 'evalsha', args: [JSON.stringify({ userId })] },
+    });
+    const enqueue = vi.fn(() => Promise.reject(queueError));
+    const s = await start({ queue: { ...inner, enqueue } });
+
+    const res = await upload(s, userId, { name: 'bike.txt' });
+
+    expect(res.status).toBe(503);
+    const [versionId] = storedFiles(userId);
+    const log = consoleError.mock.calls.map((args) => args.map(String).join(' ')).join('\n');
+    expect(log).toContain(`could not queue version ${versionId}: Error (code ECONNRESET)`);
+    expect(log).not.toContain(userId);
+    expect(log).not.toContain('EVALSHA failed');
+  });
+
   it('leaves a version the worker is already processing alone when enqueue rejects after storing the job', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const actual = await vi.importActual<typeof import('@askmydoc/db')>('@askmydoc/db');

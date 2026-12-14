@@ -53,7 +53,9 @@ export interface ProcessVersionDeps {
   /**
    * Activates the version only if the document has no active version or this one's
    * `versionNo` is higher than the active one's (highest version number wins).
-   * @returns false if not found, not `ready`, or superseded by a newer active version.
+   * @returns false, writing nothing, if the document or version is not found for this user,
+   *   the version belongs to another document, it is not `ready`, it is superseded, or it is
+   *   already the active version.
    */
   activateVersion(userId: string, documentId: string, versionId: string): Promise<boolean>;
   parser: DocumentParser;

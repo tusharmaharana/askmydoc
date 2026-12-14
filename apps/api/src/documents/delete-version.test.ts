@@ -293,6 +293,37 @@ describe('DELETE /api/documents/:id/versions/:vid', () => {
       expect(storedFile(userId, v1)).toBe(false);
       expect(await redisEntriesWith(v1)).toEqual([]);
     });
+
+    it('leaves no key or event-stream entry in Redis that contains a deleted version that reached ready', async () => {
+      const s = await start({
+        queue: undefined,
+        env: { NODE_ENV: 'test', ...testEnv, REDIS_URL: process.env.REDIS_URL },
+        bullQueue,
+      });
+      const userId = randomUUID();
+      const { documentId, v1 } = await readyDocument(s, userId);
+      const v2 = await storedVersion(userId, documentId);
+      await s.queue.enqueue({ kind: 'process_version', userId, versionId: v2 });
+      // v2 takes over, so v1 is an inactive ready version whose job completed.
+      await vi.waitFor(async () => {
+        const [row] = await ownerDb().execute<{ activeVersionId: string | null }>(
+          sql`select active_version_id as "activeVersionId" from documents where id = ${documentId}`,
+        );
+        expect(row!.activeVersionId).toBe(v2);
+        const [v1Row] = await ownerDb().execute<{ status: string }>(
+          sql`select status from document_versions where id = ${v1}`,
+        );
+        expect(v1Row!.status).toBe('ready');
+      });
+      expect(await redisEntriesWith(v1)).not.toEqual([]);
+
+      const res = await deleteVersion(s, userId, documentId, v1);
+
+      expect(res.status).toBe(204);
+      expect(await rowCounts(v1)).toEqual({ versions: 0, pages: 0, chunks: 0 });
+      expect(storedFile(userId, v1)).toBe(false);
+      expect(await redisEntriesWith(v1)).toEqual([]);
+    });
   });
 });
 
