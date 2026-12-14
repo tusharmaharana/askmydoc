@@ -39,7 +39,7 @@ export type EmbeddedChunk = ChunkDraft & { embedding: number[] };
 export interface ProcessVersionDeps {
   /** The user's version, or null if not found. */
   getVersion(userId: string, versionId: string): Promise<PipelineVersion | null>;
-  /** @returns false if the version is not found for this user. */
+  /** @returns false if the version is not found for this user or the transition is refused. */
   setVersionStatus(
     userId: string,
     versionId: string,
@@ -50,7 +50,13 @@ export interface ProcessVersionDeps {
   savePages(userId: string, versionId: string, pages: ParsedPage[]): Promise<void>;
   /** Replaces the version's chunks; does nothing for a version not found for this user. */
   saveChunks(userId: string, versionId: string, chunks: EmbeddedChunk[]): Promise<void>;
-  /** @returns false unless the version is `ready` and belongs to the user's document. */
+  /**
+   * Activates the version only if the document has no active version or this one's
+   * `versionNo` is higher than the active one's (highest version number wins).
+   * @returns false, writing nothing, if the document or version is not found for this user,
+   *   the version belongs to another document, it is not `ready`, it is superseded, or it is
+   *   already the active version.
+   */
   activateVersion(userId: string, documentId: string, versionId: string): Promise<boolean>;
   parser: DocumentParser;
   embedder: Embedder;
@@ -102,7 +108,8 @@ function errorCode(error: unknown): string | undefined {
 
 /**
  * The queue's final-failure hook: after the last attempt, marks the version failed with
- * a fixed message ("model unavailable" for a model outage).
+ * a fixed message ("model unavailable" for a model outage). The repo's guarded write makes
+ * this a no-op on a version a timed-out run already made `ready`.
  */
 export async function markVersionFailedAfterRetries(
   deps: Pick<ProcessVersionDeps, 'setVersionStatus'>,
@@ -116,7 +123,9 @@ export async function markVersionFailedAfterRetries(
 async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersionJob) {
   const version = await deps.getVersion(userId, versionId);
   // A failed version is not re-run (the user re-uploads). A ready one may come from a run
-  // that died before activating it, and nothing else would ever activate it.
+  // that died before activating it, and nothing else would ever activate it. A false from
+  // activateVersion means this version did not become active (another or this one already
+  // is active, or it is gone), so the run ends quietly either way.
   if (!version || version.status === 'failed') return;
   if (version.status === 'ready') {
     await deps.activateVersion(userId, version.documentId, versionId);

@@ -112,7 +112,8 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
     opened.push(queue);
     const connection = new Redis(redisUrl as string, { maxRetriesPerRequest: null });
     connections.push(connection);
-    const stored = new Queue(queueName, { connection, prefix });
+    // skipMetasUpdate: an inspector must not overwrite the queue's meta (its events maxLen).
+    const stored = new Queue(queueName, { connection, prefix, skipMetasUpdate: true });
     inspectors.push(stored);
     return { queue, stored };
   }
@@ -454,6 +455,52 @@ describe.skipIf(!redisUrl)('BullJobQueue (needs REDIS_URL)', () => {
 
       expect(await idle.getJobState('failing')).toBeUndefined();
       expect(await idle.getJobState('waiting')).toBeUndefined();
+    });
+
+    it('removeJobs leaves no key and no event-stream entry in Redis that contains the version id', async () => {
+      const { queue, stored } = create();
+      queue.register('process_version', async () => {
+        throw new UnrecoverableError('model unreachable');
+      });
+      await queue.start();
+      await queue.enqueue(job('v1'));
+      await queue.enqueue(job('v2'));
+      await queue.drain();
+      expect(await queue.getJobState('v1')).toBe('failed');
+
+      await queue.removeJobs('v1');
+
+      const redis = new Redis(redisUrl as string);
+      connections.push(redis);
+      const keys = await redis.keys(`${prefix}:${stored.name}:*`);
+      expect(keys.filter((key) => key.includes('v1'))).toEqual([]);
+      const streamEntries: string[][] = [];
+      for (const key of keys) {
+        if ((await redis.type(key)) !== 'stream') continue;
+        for (const [, fields] of await redis.xrange(key, '-', '+')) streamEntries.push(fields);
+      }
+      expect(streamEntries.filter((fields) => fields.some((f) => f.includes('v1')))).toEqual([]);
+      expect(streamEntries.some((fields) => fields.includes('v2'))).toBe(true);
+    });
+
+    it('caps the event stream at about 100 entries so version ids do not linger', async () => {
+      const { queue, stored } = create();
+      await queue.enqueue(job('v0'));
+
+      const redis = new Redis(redisUrl as string);
+      connections.push(redis);
+      expect(await redis.hget(`${prefix}:${stored.name}:meta`, 'opts.maxLenEvents')).toBe('100');
+
+      // Each enqueue writes an `added` and a `waiting` event: 150 jobs make 300 events.
+      for (let index = 1; index < 150; index += 1) await queue.enqueue(job(`v${index}`));
+      const length = await redis.xlen(`${prefix}:${stored.name}:events`);
+      expect(length).toBeGreaterThan(0);
+      expect(length).toBeLessThanOrEqual(200);
+    });
+
+    it('removeJobs resolves when the version has no job', async () => {
+      const { queue } = create();
+      await expect(queue.removeJobs('missing')).resolves.toBeUndefined();
     });
   });
 });

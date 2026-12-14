@@ -42,6 +42,7 @@ function newVersionFields() {
 
 async function readyVersion(userId: string, versionId: string, chunks: EmbeddedChunk[]) {
   await saveChunks(userId, versionId, chunks);
+  await setVersionStatus(userId, versionId, 'processing');
   await setVersionStatus(userId, versionId, 'ready');
 }
 

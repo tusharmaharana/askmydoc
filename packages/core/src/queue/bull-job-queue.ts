@@ -9,6 +9,9 @@ const ATTEMPTS = 3;
 const DEFAULT_BACKOFF_DELAY_MS = 5000;
 const DRAIN_POLL_MS = 50;
 const READY_WAIT_MS = 2000;
+// BullMQ's event stream keeps job ids (version ids) for up to 10,000 entries by default; a short
+// stream lets them age out soon and keeps removeJobs' scan of it cheap (delete means gone).
+const EVENT_STREAM_MAX_LEN = 100;
 
 /** The only fields stored in Redis for a job; the job kind is stored as the BullMQ job name. */
 type StoredData = { userId: string; versionId: string };
@@ -128,6 +131,7 @@ export class BullJobQueue implements JobQueue {
     this.queue = new Queue<StoredData>(options.queueName ?? 'jobs', {
       connection: this.queueConnection,
       prefix: options.prefix,
+      streams: { events: { maxLen: EVENT_STREAM_MAX_LEN } },
     });
   }
 
@@ -230,6 +234,21 @@ export class BullJobQueue implements JobQueue {
   async removeVersionJobs(versionId: string): Promise<boolean> {
     if ((await this.getJobState(versionId)) === undefined) return false;
     return (await this.queue.remove(versionId)) === 1;
+  }
+
+  /**
+   * Removes the version's job, then every event-stream entry that names the version, so the id is
+   * gone from Redis when this resolves. An active job stays, as in `removeVersionJobs`.
+   */
+  async removeJobs(versionId: string): Promise<void> {
+    await this.removeVersionJobs(versionId);
+    // Removing the job writes a `removed` event carrying its id, so the stream is purged last.
+    const eventsKey = this.queue.toKey('events');
+    const entries = await this.queueConnection.xrange(eventsKey, '-', '+');
+    const matching = entries
+      .filter(([, fields]) => fields.some((field) => field.includes(versionId)))
+      .map(([id]) => id);
+    if (matching.length > 0) await this.queueConnection.xdel(eventsKey, ...matching);
   }
 
   /** Stops the worker after its current job, waits for failure hooks and closes the connections. */

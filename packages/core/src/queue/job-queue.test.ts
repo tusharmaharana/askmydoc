@@ -130,6 +130,31 @@ describe('createJobQueue', () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
+  it("removeJobs drops a version's waiting jobs and leaves the others", async () => {
+    const queue = createJobQueue({ concurrency: 1 });
+    const seen: string[] = [];
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => (release = resolve));
+    queue.register('process_version', async ({ versionId }) => {
+      seen.push(versionId);
+      if (versionId === 'v1') await blocked;
+    });
+
+    await queue.enqueue(job('v1'));
+    await queue.enqueue(job('v2'));
+    await queue.enqueue(job('v3'));
+    await queue.enqueue(job('v2'));
+    await queue.removeJobs('v2');
+    release();
+    await queue.drain();
+
+    expect(seen).toEqual(['v1', 'v3']);
+  });
+
+  it('resolves removeJobs when the version has no job', async () => {
+    await expect(createJobQueue().removeJobs('missing')).resolves.toBeUndefined();
+  });
+
   describe('inline mode', () => {
     it('starts the handler as soon as a job is enqueued', () => {
       const queue = createJobQueue({ inline: true });
@@ -217,6 +242,7 @@ describe('resumePending', () => {
       },
       register() {},
       drain: async () => {},
+      removeJobs: async () => {},
     };
 
     await resumePending(queue, async () => [
@@ -234,6 +260,7 @@ describe('resumePending', () => {
       enqueue: () => Promise.reject(failure),
       register() {},
       drain: async () => {},
+      removeJobs: async () => {},
     };
 
     await expect(

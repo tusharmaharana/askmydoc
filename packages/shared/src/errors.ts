@@ -5,6 +5,8 @@ export const ErrorCode = z.enum([
   'unauthorized',
   'not_found',
   'conflict',
+  // Distinct from `conflict` so clients can tell "try again later" from "not allowed".
+  'processing',
   'validation',
   'payload_too_large',
   'unsupported_type',
