@@ -195,7 +195,9 @@ describe('processVersion', () => {
     await run();
     expect(repos.savePages).toHaveBeenCalled();
     expect(repos.saveChunks).toHaveBeenCalled();
-    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready', { warnings: [] });
+    expect(repos.setVersionStatus).toHaveBeenLastCalledWith(USER, VERSION, 'ready', {
+      warnings: [],
+    });
     expect(repos.activateVersion).toHaveBeenCalledWith(USER, DOCUMENT, VERSION);
   });
 
