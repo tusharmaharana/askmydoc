@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CookieOptions, Request } from 'express';
 
 export const SESSION_COOKIE = 'sid';
@@ -8,6 +8,14 @@ export const STATE_TTL_MS = 10 * 60 * 1000;
 
 export function newToken(): string {
   return randomBytes(32).toString('base64url');
+}
+
+// Constant time so response timing doesn't reveal how much of a guessed token matched.
+export function sameToken(a: string, b: string): boolean {
+  const left = Buffer.from(a, 'utf8');
+  const right = Buffer.from(b, 'utf8');
+  if (left.length === 0 || left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
 }
 
 // The database keeps only the hash, so a leaked sessions table can't be replayed as cookies.
@@ -26,10 +34,13 @@ export function cookieOptions(webOrigin: string, path = '/'): CookieOptions {
 }
 
 // Our cookie values are base64url, so no decoding is needed; avoids a cookie-parser dependency.
+// Empty values are skipped so a blank duplicate (`sid=; sid=abc`) can't mask the real cookie.
 export function readCookie(req: Request, name: string): string | undefined {
   for (const part of req.get('cookie')?.split(';') ?? []) {
     const eq = part.indexOf('=');
-    if (eq !== -1 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+    if (eq === -1 || part.slice(0, eq).trim() !== name) continue;
+    const value = part.slice(eq + 1).trim();
+    if (value) return value;
   }
   return undefined;
 }

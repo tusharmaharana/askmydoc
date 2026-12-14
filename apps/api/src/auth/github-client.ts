@@ -22,6 +22,8 @@ export interface GithubOAuthConfig {
   clientSecret: string;
   /** Must match the OAuth app's callback URL, which is on the web origin (Next rewrite). */
   redirectUri: string;
+  /** Per-call limit so a hung GitHub can't hold a sign-in request open; defaults to 10 s. */
+  timeoutMs?: number;
 }
 
 const TokenResponse = z.object({ access_token: z.string().min(1) });
@@ -36,6 +38,7 @@ export function createGithubClient(
   config: GithubOAuthConfig,
   fetchFn: typeof fetch = fetch,
 ): GithubClient {
+  const timeoutMs = config.timeoutMs ?? 10_000;
   return {
     authorizeUrl(state) {
       const url = new URL('https://github.com/login/oauth/authorize');
@@ -58,6 +61,7 @@ export function createGithubClient(
           code,
           redirect_uri: config.redirectUri,
         }),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`GitHub token exchange failed (${res.status})`);
       // GitHub reports a bad code as HTTP 200 with an `error` field instead of a token.
@@ -73,6 +77,7 @@ export function createGithubClient(
           authorization: `Bearer ${accessToken}`,
           'user-agent': 'askmydoc',
         },
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`GitHub user request failed (${res.status})`);
       const user = UserResponse.parse(await res.json());

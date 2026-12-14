@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import { ownerDb } from '../connection';
 import { sessions, users } from '../schema';
 
@@ -79,4 +79,32 @@ export async function getSessionUser(sessionId: string): Promise<User | null> {
 /** Removes a session (sign-out); an unknown id is a no-op. */
 export async function deleteSession(sessionId: string): Promise<void> {
   await ownerDb().delete(sessions).where(eq(sessions.id, sessionId));
+}
+
+/**
+ * Deletes every session whose `expiresAt` has passed by the database clock, and returns
+ * how many were deleted.
+ */
+export async function deleteExpiredSessions(): Promise<number> {
+  const deleted = await ownerDb()
+    .delete(sessions)
+    .where(lte(sessions.expiresAt, sql`now()`))
+    .returning({ id: sessions.id });
+  return deleted.length;
+}
+
+/**
+ * Replaces the browser's previous session (if any) with `newId` in one transaction, so a
+ * failed insert leaves the previous session valid instead of signing the user out.
+ */
+export async function rotateSession(
+  previousId: string | undefined,
+  newId: string,
+  userId: string,
+  expiresAt: Date,
+): Promise<void> {
+  await ownerDb().transaction(async (tx) => {
+    if (previousId !== undefined) await tx.delete(sessions).where(eq(sessions.id, previousId));
+    await tx.insert(sessions).values({ id: newId, userId, expiresAt });
+  });
 }

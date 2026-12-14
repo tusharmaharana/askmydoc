@@ -5,10 +5,12 @@ import { closeConnections, ownerDb } from '../connection';
 import { truncateUserData } from '../test-support';
 import {
   createSession,
+  deleteExpiredSessions,
   deleteSession,
   ensureUser,
   getSessionUser,
   getUser,
+  rotateSession,
   upsertGithubUser,
 } from './auth';
 
@@ -163,5 +165,61 @@ describe('sessions', () => {
 
     await expect(deleteSession(randomUUID())).resolves.toBeUndefined();
     expect(await getSessionUser(keptId)).toEqual(user);
+  });
+});
+
+describe('rotateSession', () => {
+  it('replaces the previous session with the new one', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const previousId = randomUUID();
+    const newId = randomUUID();
+    await createSession(previousId, user.id, inOneHour());
+
+    await rotateSession(previousId, newId, user.id, inOneHour());
+
+    expect(await getSessionUser(previousId)).toBeNull();
+    expect(await getSessionUser(newId)).toEqual(user);
+  });
+
+  it('creates the new session when there is no previous one', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const newId = randomUUID();
+
+    await rotateSession(undefined, newId, user.id, inOneHour());
+
+    expect(await getSessionUser(newId)).toEqual(user);
+  });
+
+  it('keeps the previous session when the insert fails', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const previousId = randomUUID();
+    const takenId = randomUUID();
+    await createSession(previousId, user.id, inOneHour());
+    await createSession(takenId, user.id, inOneHour());
+
+    await expect(rotateSession(previousId, takenId, user.id, inOneHour())).rejects.toThrow();
+
+    expect(await getSessionUser(previousId)).toEqual(user);
+  });
+});
+
+describe('deleteExpiredSessions', () => {
+  beforeEach(truncateUserData);
+
+  // Hours, not seconds, so clock skew between this host and the database can't flake it.
+  const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+
+  it('deletes only expired sessions and returns how many', async () => {
+    const user = await upsertGithubUser(profile(uniqueGithubId()));
+    const liveId = randomUUID();
+    await createSession(randomUUID(), user.id, hoursFromNow(-1));
+    await createSession(randomUUID(), user.id, hoursFromNow(-24));
+    await createSession(liveId, user.id, hoursFromNow(24));
+
+    expect(await deleteExpiredSessions()).toBe(2);
+
+    expect(await getSessionUser(liveId)).toEqual(user);
+    const rows = await ownerDb().execute(sql`select count(*)::int as count from sessions`);
+    expect(rows).toEqual([{ count: 1 }]);
   });
 });
