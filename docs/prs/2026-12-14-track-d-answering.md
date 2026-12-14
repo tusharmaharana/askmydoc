@@ -22,6 +22,7 @@ Track D — answering, per `docs/specs/2026-12-14-track-d-answering-design.md` (
   - Each request uses a random tag name (`passage_` + 8 hex chars from node:crypto) that the system prompt names, so a document written in advance can't forge a block (#113).
   - Tag-like spellings of `passage` (full-width, entity, escaped, zero-width and accent-mark variants) are still renamed as a second layer (#79, #110).
 - **Public surface:** `@askmydoc/db` exports only `searchChunks`, `SearchHit` and `SearchResult` from search (#111).
+- **Log privacy:** a failing search throws `SearchFailedError` carrying only the error class and Postgres code, never the question or embedding, which Drizzle puts into its error messages. NUL characters are stripped from the question before searching (#115).
 - **Spec** updated to describe the tag handling and quote normalisation as shipped (#112).
 
 ## Calibration
@@ -47,7 +48,7 @@ Everything is in Track D's paths, except:
 The owner approved the last two.
 
 ## Testing
-All with fakes (`FakeEmbedder`, `FakeChatModel`, `x-test-user-id`, inline queue). `npm test` 806 passed / 29 skipped (Redis-gated); typecheck and lint clean.
+All with fakes (`FakeEmbedder`, `FakeChatModel`, `x-test-user-id`, inline queue). `npm test` 812 passed / 29 skipped (Redis-gated); typecheck and lint clean.
 
 Highlights:
 - R1: fabricated, wrong-passage, elided (`…`) and too-short quotes are dropped.
@@ -57,8 +58,8 @@ Highlights:
 - Hostile tag tables for #79, #110 and #113. #113's tag check was fuzzed against 600k inputs.
 
 ## Follow-ups opened
-#109 (remove unused `quoteOf` from core). Not in this track: #107 (reranker), #42 (promptfoo evals, now unblocked).
+#109 (remove unused `quoteOf` from core), #116 (shared error handler should log only error class and code, the root cause behind #115). Not in this track: #107 (reranker), #42 (promptfoo evals, now unblocked).
 
-Closes #63, Closes #79, Closes #101, Closes #102, Closes #103, Closes #104, Closes #105, Closes #106, Closes #110, Closes #111, Closes #112, Closes #113, Closes #108
+Closes #63, Closes #79, Closes #101, Closes #102, Closes #103, Closes #104, Closes #105, Closes #106, Closes #110, Closes #111, Closes #112, Closes #113, Closes #115, Closes #108
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
