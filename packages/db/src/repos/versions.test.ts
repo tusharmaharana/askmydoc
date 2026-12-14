@@ -24,6 +24,7 @@ import {
   deleteVersion,
   getVersion,
   listVersions,
+  makeVersionActive,
   setVersionStatus,
   type VersionStatus,
 } from './versions';
@@ -561,5 +562,74 @@ describe('deleteVersion', () => {
       expect(deleted).toMatchObject({ outcome: 'deleted' });
       expect(await activeVersionId(document.id)).toBe(v1);
     }
+  });
+});
+
+describe('makeVersionActive', () => {
+  it('rolls back: activates v1 while v2 is active, with no version-number check', async () => {
+    const userId = await newUser();
+    const { document, v1, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v2);
+
+    expect(await makeVersionActive(userId, document.id, v1)).toBe('activated');
+    expect(await activeVersionId(document.id)).toBe(v1);
+  });
+
+  it('answers activated for the already-active version', async () => {
+    const userId = await newUser();
+    const { document, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v2);
+
+    expect(await makeVersionActive(userId, document.id, v2)).toBe('activated');
+    expect(await activeVersionId(document.id)).toBe(v2);
+  });
+
+  it('works on a disabled document and leaves it disabled', async () => {
+    const userId = await newUser();
+    const { document, v1, v2 } = await twoReadyVersions(userId);
+    await activateVersion(userId, document.id, v2);
+    await ownerDb().execute(sql`update documents set state = 'disabled' where id = ${document.id}`);
+
+    expect(await makeVersionActive(userId, document.id, v1)).toBe('activated');
+    expect(await activeVersionId(document.id)).toBe(v1);
+    const [row] = await ownerDb().execute<{ state: string }>(
+      sql`select state from documents where id = ${document.id}`,
+    );
+    expect(row!.state).toBe('disabled');
+  });
+
+  it.each(['pending', 'processing', 'failed'] as const)(
+    'answers not_ready for a %s version and changes nothing',
+    async (status) => {
+      const userId = await newUser();
+      const { document, version } = await versionIn(userId, status);
+
+      expect(await makeVersionActive(userId, document.id, version.id)).toBe('not_ready');
+      expect(await activeVersionId(document.id)).toBeNull();
+    },
+  );
+
+  it('answers wrong_document for a version of another document', async () => {
+    const userId = await newUser();
+    const { document } = await documentWithVersion(userId);
+    const { version: other } = await documentWithVersion(userId);
+    await readyVersion(userId, other.id);
+
+    expect(await makeVersionActive(userId, document.id, other.id)).toBe('wrong_document');
+    expect(await activeVersionId(document.id)).toBeNull();
+  });
+
+  it("answers not_found for a missing id or another user's document and version", async () => {
+    const alice = await newUser();
+    const bob = await newUser();
+    const { document, version } = await documentWithVersion(alice);
+    await readyVersion(alice, version.id);
+    const { document: bobs } = await documentWithVersion(bob);
+
+    expect(await makeVersionActive(alice, document.id, randomUUID())).toBe('not_found');
+    expect(await makeVersionActive(alice, randomUUID(), version.id)).toBe('not_found');
+    expect(await makeVersionActive(bob, document.id, version.id)).toBe('not_found');
+    expect(await makeVersionActive(bob, bobs.id, version.id)).toBe('not_found');
+    expect(await activeVersionId(document.id)).toBeNull();
   });
 });

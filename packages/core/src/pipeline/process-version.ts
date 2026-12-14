@@ -122,7 +122,8 @@ async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersi
   const version = await deps.getVersion(userId, versionId);
   // A failed version is not re-run (the user re-uploads). A ready one may come from a run
   // that died before activating it, and nothing else would ever activate it. A false from
-  // activateVersion means a newer version is active, so the run ends quietly either way.
+  // activateVersion means this version did not become active (another or this one already
+  // is active, or it is gone), so the run ends quietly either way.
   if (!version || version.status === 'failed') return;
   if (version.status === 'ready') {
     await deps.activateVersion(userId, version.documentId, versionId);

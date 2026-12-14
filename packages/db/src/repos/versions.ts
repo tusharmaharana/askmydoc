@@ -44,6 +44,9 @@ export interface NewVersion {
   storagePath: string;
 }
 
+/** Outcome of {@link makeVersionActive}. */
+export type MakeVersionActiveResult = 'activated' | 'not_found' | 'wrong_document' | 'not_ready';
+
 /** Outcome of {@link deleteVersion}. */
 export type DeleteVersionResult =
   | { outcome: 'deleted'; storagePath: string }
@@ -160,7 +163,8 @@ export async function setVersionStatus(
  * version's `versionNo` is higher than the active one's, so an older upload finishing late
  * never takes over from a newer one. Opens `withUser(userId, …)` itself.
  * @returns false, writing nothing, if the document or version is not found for this user,
- *   the version belongs to another document, it is not `ready`, or it is superseded.
+ *   the version belongs to another document, it is not `ready`, it is superseded, or it is
+ *   already the active version.
  */
 export async function activateVersion(
   userId: string,
@@ -199,6 +203,44 @@ export async function activateVersion(
       .set({ activeVersionId: versionId, updatedAt: new Date() })
       .where(eq(documents.id, documentId));
     return true;
+  });
+}
+
+/**
+ * The user's manual activation (rollback): makes any `ready` version of the document its
+ * active version, with no version-number check, and bumps `updatedAt`. Works on a disabled
+ * document, which stays disabled. Locks the document row like {@link activateVersion}, so the
+ * two can't race. Opens `withUser(userId, …)` itself.
+ * @returns `activated`, also for the already-active version (idempotent, writes nothing);
+ *   `not_found` if the document or version is not found for this user; `wrong_document` if
+ *   the version belongs to another document; `not_ready` if it is not `ready`. Only
+ *   `activated` writes.
+ */
+export async function makeVersionActive(
+  userId: string,
+  documentId: string,
+  versionId: string,
+): Promise<MakeVersionActiveResult> {
+  return withUser(userId, async (tx) => {
+    const [document] = await tx
+      .select({ activeVersionId: documents.activeVersionId })
+      .from(documents)
+      .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+      .for('update');
+    if (!document) return 'not_found';
+    const [version] = await tx
+      .select({ documentId: documentVersions.documentId, status: documentVersions.status })
+      .from(documentVersions)
+      .where(and(eq(documentVersions.id, versionId), eq(documentVersions.userId, userId)));
+    if (!version) return 'not_found';
+    if (version.documentId !== documentId) return 'wrong_document';
+    if (version.status !== 'ready') return 'not_ready';
+    if (document.activeVersionId === versionId) return 'activated';
+    await tx
+      .update(documents)
+      .set({ activeVersionId: versionId, updatedAt: new Date() })
+      .where(eq(documents.id, documentId));
+    return 'activated';
   });
 }
 
