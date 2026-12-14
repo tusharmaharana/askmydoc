@@ -1,5 +1,6 @@
-import type { AskResponse, Citation } from '@askmydoc/shared';
+import type { AskResponse } from '@askmydoc/shared';
 import type { ChatModel, Embedder } from '../interfaces';
+import { validateCitations } from './citations';
 import { buildPrompt } from './prompt';
 import { parseReply } from './reply';
 
@@ -56,15 +57,7 @@ export async function answerQuestion(
   if (parsed === 'invalid') return refuse('invalid_model_reply');
   if (parsed.answer === '') return refuse('no_evidence');
 
-  const cited = new Set<number>();
-  const citations: Citation[] = [];
-  for (const { passage } of parsed.citations) {
-    const hit = hits[passage - 1];
-    // A whitespace-only chunk has nothing to quote, and an empty quote is not evidence.
-    if (!hit || cited.has(passage) || hit.text.trim() === '') continue;
-    cited.add(passage);
-    citations.push(citationFor(hit));
-  }
+  const citations = validateCitations(parsed.citations, hits);
   if (citations.length === 0) return refuse('no_evidence');
 
   return { answer: parsed.answer, citations, refused: false };
@@ -72,17 +65,6 @@ export async function answerQuestion(
 
 function refuse(reason: 'no_evidence' | 'invalid_model_reply'): AskResponse {
   return { answer: '', citations: [], refused: true, reason };
-}
-
-function citationFor(hit: Passage): Citation {
-  return {
-    documentId: hit.documentId,
-    documentTitle: hit.documentTitle,
-    versionId: hit.versionId,
-    versionNo: hit.versionNo,
-    page: hit.page,
-    quote: quoteOf(hit.text),
-  };
 }
 
 /** The first ~300 characters of `text`, cut back to a word boundary so no word is split. */

@@ -23,7 +23,7 @@ function passage(n: number, overrides: Partial<Passage> = {}): Passage {
 
 function setup({
   hits = [passage(1), passage(2), passage(3)],
-  reply = () => reply1('From passage two.', [{ passage: 2, quote: 'number 2 text' }]),
+  reply = () => reply1('From passage two.', [{ passage: 2, quote: 'Passage number 2 text' }]),
   embedder = new FakeEmbedder(8) as Embedder,
 }: { hits?: Passage[]; reply?: ChatScript; embedder?: Embedder } = {}) {
   const search = vi.fn<SearchPassages>(() => Promise.resolve(hits));
@@ -109,18 +109,18 @@ describe('answerQuestion', () => {
           versionId: passage(2).versionId,
           versionNo: 2,
           page: 2,
-          quote: 'Passage number 2 text.',
+          quote: 'Passage number 2 text',
         },
       ],
     });
   });
 
-  it('keeps several cited passages in reply order, one citation per passage', async () => {
+  it('keeps several cited passages in reply order, merging a quote contained in another', async () => {
     const { ask } = setup({
       reply: () =>
         reply1('Both.', [
-          { passage: 3, quote: 'number 3 text' },
-          { passage: 1, quote: 'number 1 text' },
+          { passage: 3, quote: 'Passage number 3 text' },
+          { passage: 1, quote: 'Passage number 1 text' },
           { passage: 3, quote: 'Passage number 3' },
         ]),
     });
@@ -133,9 +133,9 @@ describe('answerQuestion', () => {
     const { ask } = setup({
       reply: () =>
         reply1('x', [
-          { passage: 0, quote: 'number 1 text' },
-          { passage: 4, quote: 'number 1 text' },
-          { passage: 2, quote: 'number 2 text' },
+          { passage: 0, quote: 'Passage number 1 text' },
+          { passage: 4, quote: 'Passage number 1 text' },
+          { passage: 2, quote: 'Passage number 2 text' },
         ]),
     });
     expect((await ask()).citations.map((c) => c.page)).toEqual([2]);
@@ -144,11 +144,38 @@ describe('answerQuestion', () => {
   it('refuses with no_evidence when every cited passage is out of range (one-hit prompt)', async () => {
     const { ask, script } = setup({
       hits: [passage(1)],
-      reply: () => reply1('x', [{ passage: 2, quote: 'number 2 text' }]),
+      reply: () => reply1('x', [{ passage: 2, quote: 'Passage number 2 text' }]),
     });
     expect(await ask()).toEqual(refusal('no_evidence'));
     const user = (script.mock.calls[0]![0] as ChatMessage[]).find((m) => m.role === 'user')!;
     expect(user.content.match(/<passage n="\d+">/g)).toEqual(['<passage n="1">']);
+  });
+
+  it('refuses with no_evidence when no quote is in its cited passage', async () => {
+    const { ask } = setup({
+      reply: () =>
+        reply1('x', [
+          { passage: 1, quote: 'Passage number 2 text' },
+          { passage: 2, quote: 'Text the model made up' },
+        ]),
+    });
+    expect(await ask()).toEqual(refusal('no_evidence'));
+  });
+
+  it('answers with only the valid citations when some are fabricated', async () => {
+    const { ask } = setup({
+      reply: () =>
+        reply1('x', [
+          { passage: 1, quote: 'Text the model made up' },
+          { passage: 3, quote: 'Passage number 3 text' },
+          { passage: 2, quote: 'number 2' },
+        ]),
+    });
+    const response = await ask();
+    expect(AskResponse.parse(response).refused).toBe(false);
+    expect(response.citations.map((c) => [c.page, c.quote])).toEqual([
+      [3, 'Passage number 3 text'],
+    ]);
   });
 
   it('refuses with no_evidence when the cited passage is only whitespace', async () => {
@@ -161,8 +188,8 @@ describe('answerQuestion', () => {
 
   it.each([
     ['empty citations', reply1('Not in the documents.', [])],
-    ['an empty answer', reply1('', [{ passage: 1, quote: 'number 1 text' }])],
-    ['a blank answer', reply1('  ', [{ passage: 1, quote: 'number 1 text' }])],
+    ['an empty answer', reply1('', [{ passage: 1, quote: 'Passage number 1 text' }])],
+    ['a blank answer', reply1('  ', [{ passage: 1, quote: 'Passage number 1 text' }])],
     ['the empty reply', '{"answer": "", "citations": []}'],
   ])('refuses with no_evidence for %s', async (_, reply) => {
     const { ask } = setup({ reply: () => reply });
@@ -175,8 +202,8 @@ describe('answerQuestion', () => {
     ['no answer', '{"citations": []}'],
     ['citations missing', '{"answer": "x"}'],
     ['the old single-passage shape', '{"answer": "x", "passage": 1}'],
-    ['a fractional passage', reply1('x', [{ passage: 1.5, quote: 'number 1 text' }])],
-    ['a string passage', reply1('x', [{ passage: '1', quote: 'number 1 text' }])],
+    ['a fractional passage', reply1('x', [{ passage: 1.5, quote: 'Passage number 1 text' }])],
+    ['a string passage', reply1('x', [{ passage: '1', quote: 'Passage number 1 text' }])],
     ['a missing quote', reply1('x', [{ passage: 1 }])],
   ])('refuses with invalid_model_reply for %s', async (_, reply) => {
     const { ask } = setup({ reply: () => reply });

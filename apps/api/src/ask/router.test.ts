@@ -68,7 +68,7 @@ function ask(a: ReturnType<typeof app>, userId: string, body: unknown = { questi
 }
 
 describe('POST /api/ask', () => {
-  it('answers with one citation matching the stored chunk', async () => {
+  it('answers with the quoted sentence of the stored chunk as its citation', async () => {
     const userA = randomUUID();
     const { documentId, versionId } = await seedDocument(userA, BIKE_TEXT);
 
@@ -85,7 +85,7 @@ describe('POST /api/ask', () => {
           versionId,
           versionNo: 1,
           page: 1,
-          quote: BIKE_TEXT,
+          quote: 'The bike rack is behind the kitchen.',
         },
       ],
     });
@@ -97,6 +97,26 @@ describe('POST /api/ask', () => {
     await seedDocument(userA, BIKE_TEXT);
 
     const res = await ask(app(), userB);
+
+    expect(res.status).toBe(200);
+    expect(AskResponse.parse(res.body)).toEqual({
+      answer: '',
+      citations: [],
+      refused: true,
+      reason: 'no_evidence',
+    });
+  });
+
+  it('refuses when the only citation quotes text absent from the stored chunk', async () => {
+    const userA = randomUUID();
+    await seedDocument(userA, BIKE_TEXT);
+    const fabricated: ChatScript = () =>
+      JSON.stringify({
+        answer: 'In the garage.',
+        citations: [{ passage: 1, quote: 'The bike rack is in the garage.' }],
+      });
+
+    const res = await ask(app(fabricated), userA);
 
     expect(res.status).toBe(200);
     expect(AskResponse.parse(res.body)).toEqual({
