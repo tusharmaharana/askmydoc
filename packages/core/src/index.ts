@@ -45,6 +45,7 @@ export {
   type Passage,
   type SearchPassages,
 } from './retrieval/answer';
+export { createParser } from './parser/create-parser';
 export {
   EmptyDocumentError,
   ParserError,
