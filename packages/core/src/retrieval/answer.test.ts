@@ -71,8 +71,8 @@ describe('answerQuestion', () => {
   });
 
   it('refuses with no_evidence when the best similarity is below MIN_SCORE', async () => {
-    expect(MIN_SCORE).toBe(0.35);
-    const { ask, script } = setup({ bestSimilarity: 0.34 });
+    expect(MIN_SCORE).toBe(0.5);
+    const { ask, script } = setup({ bestSimilarity: 0.49 });
     expect(await ask()).toEqual(refusal('no_evidence'));
     expect(script).not.toHaveBeenCalled();
   });
