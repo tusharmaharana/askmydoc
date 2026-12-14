@@ -83,7 +83,17 @@ describe('the fake auth header is ignored when fake auth is off', () => {
       request(cookieApp).get(path).set('Cookie', bCookie).set('x-test-user-id', world.userA);
 
     expectNotFound(await asBClaimingA(aDoc()));
-    const list = DocumentSummary.array().parse((await asBClaimingA('/api/documents')).body);
+    const res = await asBClaimingA('/api/documents');
+    expect(res.status).toBe(200);
+    const list = DocumentSummary.array().parse(res.body);
     expect(list.map((d) => d.id)).toEqual([world.b.documentId]);
+  });
+
+  it('x-test-user-id alone, without a cookie, answers 401', async () => {
+    for (const path of [aDoc(), '/api/documents']) {
+      const res = await request(cookieApp).get(path).set('x-test-user-id', world.userA);
+      expect(res.status).toBe(401);
+      expect(ApiError.parse(res.body).error.code).toBe('unauthorized');
+    }
   });
 });

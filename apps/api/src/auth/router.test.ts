@@ -199,7 +199,11 @@ describe('GET /api/auth/github/callback', () => {
   });
 
   it('marks the cookies Secure when WEB_ORIGIN is https', async () => {
-    const a = createApp({ ...testDeps(), github: fakeGithub(), webOrigin: 'https://askmydoc.example' });
+    const a = createApp({
+      ...testDeps(),
+      github: fakeGithub(),
+      webOrigin: 'https://askmydoc.example',
+    });
     const { res, state } = await startSignIn(a);
     const stateCookie = cookieNamed(res, 'oauth_state')!;
     expect(stateCookie).toMatch(/Secure/);
@@ -380,8 +384,7 @@ describe('POST /api/auth/logout', () => {
     expect((await request(app()).post('/api/auth/logout')).status).toBe(204);
   });
 
-  async function logoutFrom(origin: string) {
-    const a = app();
+  async function logoutFrom(origin: string, a = app()) {
     const { sid } = await signIn(a);
     const res = await request(a)
       .post('/api/auth/logout')
@@ -391,19 +394,27 @@ describe('POST /api/auth/logout', () => {
     return { res, sessions };
   }
 
-  it('rejects logout from another origin and keeps the session', async () => {
-    const { res, sessions } = await logoutFrom('https://evil.example');
+  it.each([
+    ['another site', 'https://evil.example'],
+    ['the same host on another port', 'http://localhost:3001'],
+    ['Origin: null', 'null'],
+  ])('rejects logout from %s and keeps the session', async (_, origin) => {
+    const { res, sessions } = await logoutFrom(origin);
     expect(res.status).toBe(403);
     expect(ApiError.parse(res.body).error.code).toBe('unauthorized');
     expect(sessions).toHaveLength(1);
     expect(cookieNamed(res, 'sid')).toBeUndefined();
   });
 
-  it('rejects logout with Origin: null and keeps the session', async () => {
-    const { res, sessions } = await logoutFrom('null');
-    expect(res.status).toBe(403);
-    expect(sessions).toHaveLength(1);
-    expect(cookieNamed(res, 'sid')).toBeUndefined();
+  it('clears a Secure cookie when WEB_ORIGIN is https', async () => {
+    const origin = 'https://askmydoc.example';
+    const a = createApp({ ...testDeps(), github: fakeGithub(), webOrigin: origin });
+    const { res, sessions } = await logoutFrom(origin, a);
+    expect(res.status).toBe(204);
+    expect(sessions).toEqual([]);
+    const cleared = cookieNamed(res, 'sid')!;
+    expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect(cleared).toMatch(/Secure/);
   });
 
   it('logs out from WEB_ORIGIN', async () => {

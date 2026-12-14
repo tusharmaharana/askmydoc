@@ -162,10 +162,13 @@ describe("R2: B's list and answers hold nothing of A's", () => {
   });
 });
 
-// The cases above list every id-taking route by hand; this fails when a router gains one.
+// The cases above list every id-taking route by hand; these fail when a router gains one, when
+// app.ts mounts a new router with one, or when a case's label stops matching its request.
 describe('route-list guard', () => {
-  const routesWithParams = (file: string) => {
-    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+  const routeLabel = (name: string) => name.replace(/ \(.*\)$/, '');
+
+  const routesWithParams = (file: URL) => {
+    const source = readFileSync(file, 'utf8');
     // router.route('/x').get(...) would hide its methods from the scan below.
     expect(source).not.toMatch(/\.route\(/);
     return [...source.matchAll(/router\.(get|post|put|patch|delete|all)\(\s*(['"`])(.*?)\2/g)]
@@ -174,13 +177,49 @@ describe('route-list guard', () => {
       .sort();
   };
 
+  const appFile = new URL('../app.ts', import.meta.url);
+
+  function mountedRouters() {
+    const source = readFileSync(appFile, 'utf8');
+    const imports = new Map(
+      [...source.matchAll(/import \{ (create\w+Router) \} from '(.+?)';/g)].map(
+        ([, name, from]) => [name!, new URL(`${from}.ts`, appFile)],
+      ),
+    );
+    return [...source.matchAll(/^\s*app\.\w+\((.*)$/gm)].flatMap(([, args]) => {
+      const router = /(create\w+Router)\(/.exec(args!)?.[1];
+      if (!router) return [];
+      const path = /^(['"`])(.*?)\1/.exec(args!)?.[2] ?? '';
+      return [{ path, file: imports.get(router)! }];
+    });
+  }
+
+  it.each(idRoutes)("%s names its case's method and path", (name, attempt) => {
+    const placeholders = {
+      a: { documentId: ':id', v1: ':vid', v2: ':vid' },
+      b: { documentId: ':id', v1: ':vid' },
+    } as IsolationWorld;
+    const [method, path] = routeLabel(name).split(' ');
+    expect(attempt.method.toUpperCase()).toBe(method);
+    expect(attempt.path(placeholders)).toBe(`/api/documents${path}`);
+  });
+
   it('the documents router has exactly the id routes covered above', () => {
-    const covered = new Set(idRoutes.map(([name]) => name.replace(/ \(.*\)$/, '')));
-    expect(routesWithParams('../documents/router.ts')).toEqual([...covered].sort());
+    const covered = new Set(idRoutes.map(([name]) => routeLabel(name)));
+    expect(routesWithParams(new URL('../documents/router.ts', import.meta.url))).toEqual(
+      [...covered].sort(),
+    );
     expect(covered.size).toBe(6);
   });
 
-  it('the ask router has no id routes', () => {
-    expect(routesWithParams('../ask/router.ts')).toEqual([]);
+  it('app.ts mounts no other router with id routes', () => {
+    const mounted = mountedRouters();
+    expect(mounted.map((m) => m.path)).toEqual(
+      expect.arrayContaining(['/api/ask', '/api/auth', '/api/documents']),
+    );
+    for (const { path, file } of mounted) {
+      expect(path).not.toContain(':');
+      if (path !== '/api/documents') expect(routesWithParams(file), path).toEqual([]);
+    }
   });
 });
