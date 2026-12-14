@@ -9,6 +9,7 @@ import {
   LocalFileStore,
   markVersionFailedAfterRetries,
   type ChatScript,
+  type Embedder,
   type JobQueue,
 } from '@askmydoc/core';
 import * as db from '@askmydoc/db';
@@ -90,41 +91,60 @@ async function upload(
   return DocumentDetail.parse(res.body);
 }
 
-/** Starts a fake-auth server on fakes and seeds A's and B's documents through the API. */
-export async function seedIsolationWorld(): Promise<IsolationWorld> {
+/**
+ * Starts a fake-auth server on fakes and seeds A's and B's documents through the API.
+ * `embedder` replaces the fake embedder, so a test can make seeding fail.
+ */
+export async function seedIsolationWorld(
+  options: { embedder?: Embedder } = {},
+): Promise<IsolationWorld> {
   const uploadsRoot = mkdtempSync(join(tmpdir(), 'askmydoc-isolation-'));
   const fileStore = new LocalFileStore(uploadsRoot);
   const prompts: string[] = [];
   const started = await startServer({
     env: { NODE_ENV: 'test', ...testEnv },
     port: 0,
-    models: { chat: recordingVaultChat(prompts), embedder: new FakeEmbedder(1024) },
+    models: {
+      chat: recordingVaultChat(prompts),
+      embedder: options.embedder ?? new FakeEmbedder(1024),
+    },
     queue: inlineQueue(),
     fileStore,
   });
 
-  const userA = randomUUID();
-  const userB = randomUUID();
-  const aCreated = await upload(started, userA, '/api/documents', A_V1_TEXT, A_TITLE);
-  const documentId = aCreated.id;
-  const v1 = aCreated.versions[0]!.id;
-  const aDetail = await upload(started, userA, `/api/documents/${documentId}/versions`, A_V2_TEXT);
-  const v2 = aDetail.versions.find((v) => v.id !== v1)!.id;
-  const bCreated = await upload(started, userB, '/api/documents', B_TEXT, B_TITLE);
+  // The caller only gets `started` back on success, so a failed seed must close it here.
+  try {
+    const userA = randomUUID();
+    const userB = randomUUID();
+    const aCreated = await upload(started, userA, '/api/documents', A_V1_TEXT, A_TITLE);
+    const documentId = aCreated.id;
+    const v1 = aCreated.versions[0]!.id;
+    const aDetail = await upload(
+      started,
+      userA,
+      `/api/documents/${documentId}/versions`,
+      A_V2_TEXT,
+    );
+    const v2 = aDetail.versions.find((v) => v.id !== v1)!.id;
+    const bCreated = await upload(started, userB, '/api/documents', B_TEXT, B_TITLE);
 
-  const world: IsolationWorld = {
-    started,
-    queue: started.queue,
-    fileStore,
-    uploadsRoot,
-    prompts,
-    userA,
-    userB,
-    a: { documentId, v1, v2 },
-    b: { documentId: bCreated.id, v1: bCreated.versions[0]!.id },
-  };
-  await assertSeeded(world);
-  return world;
+    const world: IsolationWorld = {
+      started,
+      queue: started.queue,
+      fileStore,
+      uploadsRoot,
+      prompts,
+      userA,
+      userB,
+      a: { documentId, v1, v2 },
+      b: { documentId: bCreated.id, v1: bCreated.versions[0]!.id },
+    };
+    await assertSeeded(world);
+    return world;
+  } catch (error) {
+    await started.close().catch(() => {});
+    throw error;
+  }
 }
 
 // Every isolation case compares against this state, so a seed that went wrong must fail loudly
