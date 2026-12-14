@@ -12,6 +12,7 @@ import { stripNul } from './strip-nul';
  *   deletes the job and its results; the docs don't say it removes the uploaded source, which
  *   LlamaIndex keeps for 48 hours)
  * - `disable_cache: true` (top level of the configuration) skips and invalidates the result cache
+ * - `GET /api/v2/parse?page_size=1` lists jobs; used as the key check because it sends no document
  * Auth is `Authorization: Bearer <key>`.
  */
 const DEFAULT_BASE_URL = 'https://api.cloud.llamaindex.ai';
@@ -31,7 +32,7 @@ const UPLOAD_NAMES: Record<string, string> = {
 };
 
 const DEFAULT_POLL_DELAYS_MS = [1000, 2000, 4000, 7000, 10000];
-const CLEANUP_TIMEOUT_MS = 10_000;
+const SHORT_REQUEST_TIMEOUT_MS = 10_000;
 
 export interface LlamaParseOptions {
   apiKey: string;
@@ -66,6 +67,31 @@ function toLlamaParseError(error: unknown, deadline: AbortSignal): LlamaParseErr
   return new LlamaParseError('retryable', 'LlamaParse could not be reached');
 }
 
+/**
+ * Checks the key with one authenticated call that sends no document (a one-item job list).
+ * `rejected` on 401/403; `unreachable` on any other failure, including network errors.
+ */
+export async function checkLlamaParseKey(
+  opts: LlamaParseOptions,
+): Promise<'ok' | 'rejected' | 'unreachable'> {
+  const baseUrl = baseUrlOf(opts);
+  try {
+    const res = await fetch(`${baseUrl}/api/v2/parse?page_size=1`, {
+      headers: { authorization: `Bearer ${opts.apiKey}` },
+      signal: AbortSignal.timeout(Math.min(opts.timeoutMs, SHORT_REQUEST_TIMEOUT_MS)),
+    });
+    await res.body?.cancel();
+    if (res.ok) return 'ok';
+    return res.status === 401 || res.status === 403 ? 'rejected' : 'unreachable';
+  } catch {
+    return 'unreachable';
+  }
+}
+
+function baseUrlOf(opts: LlamaParseOptions): string {
+  return (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+}
+
 const unexpectedResponse = () =>
   new LlamaParseError('retryable', 'LlamaParse returned an unexpected response');
 
@@ -74,7 +100,7 @@ export class LlamaParseParser {
   private readonly pollDelaysMs: number[];
 
   constructor(private readonly opts: LlamaParseOptions) {
-    this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+    this.baseUrl = baseUrlOf(opts);
     this.pollDelaysMs = opts.pollDelaysMs?.length ? opts.pollDelaysMs : DEFAULT_POLL_DELAYS_MS;
   }
 
@@ -114,9 +140,10 @@ export class LlamaParseParser {
    * own short timeout because the parse deadline may already have passed.
    */
   private async removeJob(jobId: string, terminal: boolean): Promise<void> {
-    const signal = AbortSignal.timeout(CLEANUP_TIMEOUT_MS);
-    if (!terminal)
+    const signal = AbortSignal.timeout(SHORT_REQUEST_TIMEOUT_MS);
+    if (!terminal) {
       await this.cleanup('cancel', jobId, 'POST', `/api/v2/parse/${jobId}/cancel`, signal);
+    }
     await this.cleanup('delete', jobId, 'DELETE', `/api/v2/parse/${jobId}`, signal);
   }
 

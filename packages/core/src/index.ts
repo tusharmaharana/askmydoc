@@ -51,6 +51,11 @@ export {
   UnreadableFileError,
   UnsupportedTypeError,
 } from './parser/errors';
+export {
+  checkLlamaParseKey,
+  toParsedPages,
+  type LlamaParseOptions,
+} from './parser/llamaparse-parser';
 export { TextParser } from './parser/text-parser';
 export {
   createModels,

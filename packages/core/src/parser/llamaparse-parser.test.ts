@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FAKE_JOB_ID, startFakeLlamaParse, type FakeScript } from './fake-llamaparse-server';
-import { LlamaParseError, LlamaParseParser, toParsedPages } from './llamaparse-parser';
+import {
+  checkLlamaParseKey,
+  LlamaParseError,
+  LlamaParseParser,
+  toParsedPages,
+} from './llamaparse-parser';
 
 const PDF = 'application/pdf';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -297,5 +302,49 @@ describe('LlamaParseParser cleanup (rule 5)', () => {
         expect(line).not.toMatch(/142\.8|Electricity|Northwind/);
       }
     }
+  });
+});
+
+describe('checkLlamaParseKey', () => {
+  async function check(script: FakeScript) {
+    const server = await startFakeLlamaParse(script);
+    closeServer = server.close;
+    const result = await checkLlamaParseKey({
+      apiKey: 'test-key',
+      baseUrl: server.baseUrl,
+      timeoutMs: 2000,
+    });
+    return { result, server };
+  }
+
+  it('accepts a key the API answers with 200, sending no document', async () => {
+    const { result, server } = await check({});
+    expect(result).toBe('ok');
+    expect(server.requests).toHaveLength(1);
+    expect(server.requests[0]).toMatchObject({
+      method: 'GET',
+      authorization: 'Bearer test-key',
+    });
+    expect(server.requests[0]!.path).toMatch(/^\/api\/v2\/parse\?/);
+    expect(server.requests[0]!.files).toBeUndefined();
+  });
+
+  it.each([401, 403])('reports a key answered with %i as rejected', async (status) => {
+    expect((await check({ listStatus: status })).result).toBe('rejected');
+  });
+
+  it('reports a server error as unreachable', async () => {
+    expect((await check({ listStatus: 500 })).result).toBe('unreachable');
+  });
+
+  it('reports a closed port as unreachable', async () => {
+    const server = await startFakeLlamaParse({});
+    await server.close();
+    const result = await checkLlamaParseKey({
+      apiKey: 'k',
+      baseUrl: server.baseUrl,
+      timeoutMs: 2000,
+    });
+    expect(result).toBe('unreachable');
   });
 });
