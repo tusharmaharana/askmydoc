@@ -259,7 +259,7 @@ describe('POST /api/documents/:id/versions', () => {
   });
 
   it.each([
-    ['415 for an unsupported type', { name: 'bike.pdf', type: 'application/pdf' }, 415],
+    ['415 for an unsupported type', { name: 'bike.exe', type: 'application/x-msdownload' }, 415],
     ['400 without a file', null, 400],
   ] as const)('answers %s and stores nothing', async (_label, file, status) => {
     const s = await start();

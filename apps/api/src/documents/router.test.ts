@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   createJobQueue,
   FakeChatModel,
@@ -30,6 +31,7 @@ vi.mock('@askmydoc/db', async (importOriginal) => {
   };
 });
 
+const FIXTURES = fileURLToPath(new URL('../../../../fixtures', import.meta.url));
 const TEXT = 'Bikes must be locked to the rack. The bike rack is behind the kitchen.';
 
 let started: StartedServer | undefined;
@@ -153,16 +155,50 @@ describe('POST /api/documents', () => {
     expect(detail.versions[0]!.filename).toBe(name);
   });
 
-  it('answers 415 unsupported_type for a PDF and stores nothing', async () => {
+  it.each(['application/octet-stream', 'text/x-markdown'])(
+    'accepts a Markdown upload sent as %s and stores it as text/markdown',
+    async (type) => {
+      const s = await start();
+      const res = await upload(s, randomUUID(), {
+        name: 'sourdough-recipe.md',
+        body: readFileSync(join(FIXTURES, 'sourdough-recipe.md')),
+        type,
+      });
+      expect(res.status).toBe(201);
+      expect(DocumentDetail.parse(res.body).versions[0]!.mime).toBe('text/markdown');
+    },
+  );
+
+  it.each([
+    ['household-budget-2026.pdf', 'application/pdf'],
+    [
+      'dishwasher-warranty.docx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ],
+  ])('accepts %s', async (name, type) => {
+    const s = await start({ queue: createJobQueue({ inline: true, onError: () => {} }) });
+    const res = await upload(s, randomUUID(), {
+      name,
+      body: readFileSync(join(FIXTURES, name)),
+      type,
+    });
+    expect(res.status).toBe(201);
+    expect(DocumentDetail.parse(res.body).versions[0]!.mime).toBe(type);
+  });
+
+  it('answers 415 unsupported_type for an executable and stores nothing', async () => {
     const s = await start();
     const userId = randomUUID();
     const res = await upload(s, userId, {
-      name: 'policy.pdf',
-      body: '%PDF-1.7',
-      type: 'application/pdf',
+      name: 'setup.exe',
+      body: 'MZ',
+      type: 'application/x-msdownload',
     });
     expect(res.status).toBe(415);
-    expect(ApiError.parse(res.body).error.code).toBe('unsupported_type');
+    expect(ApiError.parse(res.body).error).toMatchObject({
+      code: 'unsupported_type',
+      message: 'Only PDF, DOCX, TXT and Markdown files can be uploaded.',
+    });
     expect(storedFiles(userId)).toEqual([]);
     expect(db.createDocumentWithVersion).not.toHaveBeenCalled();
   });
@@ -389,6 +425,25 @@ describe('malformed multipart', () => {
     expect(res.status).toBe(400);
     expect(ApiError.parse(res.body).error.code).toBe('validation');
     expect(db.createDocumentWithVersion).not.toHaveBeenCalled();
+  });
+
+  // Busboy defaults a part without Content-Type to text/plain, and resolveMime trusts a known
+  // mime over the extension, so such a Markdown file is stored as plain text.
+  it('stores a Markdown part sent without a Content-Type as text/plain', async () => {
+    const s = await start();
+    const body = [
+      '--xyz',
+      'Content-Disposition: form-data; name="file"; filename="sourdough-recipe.md"',
+      '',
+      '# Sourdough',
+      '--xyz--',
+      '',
+    ].join('\r\n');
+
+    const res = await rawUpload(s, 'multipart/form-data; boundary=xyz', body);
+
+    expect(res.status).toBe(201);
+    expect(DocumentDetail.parse(res.body).versions[0]!.mime).toBe('text/plain');
   });
 
   it('answers 400 validation for a multipart content type without a boundary', async () => {
