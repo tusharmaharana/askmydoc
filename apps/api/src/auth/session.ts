@@ -34,10 +34,13 @@ export function cookieOptions(webOrigin: string, path = '/'): CookieOptions {
 }
 
 // Our cookie values are base64url, so no decoding is needed; avoids a cookie-parser dependency.
+// Empty values are skipped so a blank duplicate (`sid=; sid=abc`) can't mask the real cookie.
 export function readCookie(req: Request, name: string): string | undefined {
   for (const part of req.get('cookie')?.split(';') ?? []) {
     const eq = part.indexOf('=');
-    if (eq !== -1 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+    if (eq === -1 || part.slice(0, eq).trim() !== name) continue;
+    const value = part.slice(eq + 1).trim();
+    if (value) return value;
   }
   return undefined;
 }

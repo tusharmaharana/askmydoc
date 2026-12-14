@@ -69,3 +69,21 @@ describe('createGithubClient', () => {
     await expect(client.getUser('tok')).rejects.toThrow();
   });
 });
+
+describe('GitHub call timeouts', () => {
+  const hangsUntilAborted = vi.fn<typeof fetch>(
+    (_, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+      }),
+  );
+  const client = createGithubClient({ ...config, timeoutMs: 20 }, hangsUntilAborted);
+
+  it('times out the code exchange', async () => {
+    await expect(client.exchangeCode('abc')).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('times out the profile fetch', async () => {
+    await expect(client.getUser('tok')).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+});

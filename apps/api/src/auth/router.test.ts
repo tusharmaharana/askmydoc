@@ -114,6 +114,10 @@ describe('GET /api/auth/github/callback', () => {
   it.each([
     ['the code exchange fails', { exchangeCode: () => Promise.reject(new Error('bad code')) }],
     ['the profile fetch fails', { getUser: () => Promise.reject(new Error('401')) }],
+    [
+      'the code exchange times out',
+      { exchangeCode: () => Promise.reject(new DOMException('t', 'TimeoutError')) },
+    ],
   ])('redirects to /?signin=failed when %s', async (_, github) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const a = app(github);
