@@ -39,6 +39,14 @@ describe('@askmydoc/db entry point', () => {
     );
   });
 
+  it('exposes searchChunks but not the tx-first candidate helpers', async () => {
+    const entry: Record<string, unknown> = await import('./index');
+    expect(Object.keys(entry)).toContain('searchChunks');
+    for (const helper of ['searchVectorCandidates', 'searchKeywordCandidates']) {
+      expect(Object.keys(entry), helper).not.toContain(helper);
+    }
+  });
+
   it('gives tests the raw connections through ./testing', async () => {
     const testing: Record<string, unknown> = await import('./test-support');
     expect(Object.keys(testing)).toEqual(

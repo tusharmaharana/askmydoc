@@ -7,7 +7,7 @@ export { NotImplementedError } from './repos/not-implemented';
 export * from './repos/auth';
 export * from './repos/chunks-write';
 export * from './repos/documents';
-export * from './repos/search';
+export { searchChunks, type SearchHit, type SearchResult } from './repos/search';
 export {
   findUnfinishedVersions,
   getEmbeddingConfig,
