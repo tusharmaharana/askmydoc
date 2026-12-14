@@ -1,5 +1,5 @@
 import { resolveMime } from '@askmydoc/shared';
-import type { DocumentParser, ParsedPage } from '../interfaces';
+import type { DocumentParser, ParsedDocument } from '../interfaces';
 
 /**
  * A file that can never be parsed, however often it is retried. The processing job marks the
@@ -40,11 +40,11 @@ export class UnreadableFileError extends ParserError {
 
 /** Parses `text/plain` uploads: the whole file, decoded as UTF-8, becomes page 1. */
 export class TextParser implements DocumentParser {
-  async parse(file: Buffer, mime: string, filename: string): Promise<ParsedPage[]> {
+  async parse(file: Buffer, mime: string, filename: string): Promise<ParsedDocument> {
     if (resolveMime(mime, filename) !== 'text/plain') throw new UnsupportedTypeError();
     const text = decodeUtf8(file);
     if (text.trim() === '') throw new EmptyDocumentError();
-    return [{ page: 1, markdown: text }];
+    return { pages: [{ page: 1, markdown: text }], warnings: [] };
   }
 }
 

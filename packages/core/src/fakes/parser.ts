@@ -1,10 +1,13 @@
-import type { DocumentParser, ParsedPage } from '../interfaces';
+import type { DocumentParser, ParsedDocument, ParsedPage, VersionWarning } from '../interfaces';
 
-/** Test parser that returns the same fixture pages for any file. */
+/** Test parser that returns the same fixture pages and warnings for any file. */
 export class FakeParser implements DocumentParser {
-  constructor(private readonly pages: ParsedPage[]) {}
+  constructor(
+    private readonly pages: ParsedPage[],
+    private readonly warnings: VersionWarning[] = [],
+  ) {}
 
-  async parse(): Promise<ParsedPage[]> {
-    return this.pages.map((page) => ({ ...page }));
+  async parse(): Promise<ParsedDocument> {
+    return { pages: this.pages.map((page) => ({ ...page })), warnings: [...this.warnings] };
   }
 }

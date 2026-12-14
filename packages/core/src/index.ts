@@ -27,7 +27,9 @@ export type {
   DocumentParser,
   Embedder,
   FileStore,
+  ParsedDocument,
   ParsedPage,
+  VersionWarning,
 } from './interfaces';
 export { FakeChatModel, type ChatScript } from './fakes/chat';
 export { FakeChunker } from './fakes/chunker';

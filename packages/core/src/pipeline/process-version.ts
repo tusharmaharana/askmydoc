@@ -5,6 +5,7 @@ import type {
   DocumentParser,
   Embedder,
   FileStore,
+  ParsedDocument,
   ParsedPage,
 } from '../interfaces';
 import { ModelsUnavailableError } from '../models/openai-compatible';
@@ -135,7 +136,7 @@ async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersi
 
   let pages: ParsedPage[];
   try {
-    pages = await parse(deps, version);
+    pages = (await parse(deps, version)).pages;
   } catch (error) {
     if (!(error instanceof ParserError)) throw error;
     await deps.setVersionStatus(userId, versionId, 'failed', { error: permanentMessage(error) });
@@ -155,7 +156,7 @@ async function run(deps: ProcessVersionDeps, { userId, versionId }: ProcessVersi
   await deps.activateVersion(userId, version.documentId, versionId);
 }
 
-async function parse(deps: ProcessVersionDeps, version: PipelineVersion): Promise<ParsedPage[]> {
+async function parse(deps: ProcessVersionDeps, version: PipelineVersion): Promise<ParsedDocument> {
   let file: Buffer;
   try {
     file = await deps.files.get(version.storagePath);

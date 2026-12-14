@@ -13,21 +13,25 @@ const parser: DocumentParser = new TextParser();
 describe('TextParser', () => {
   it('decodes UTF-8 text into a single page numbered 1', async () => {
     const text = 'Héllo wörld — 你好\n\nSecond paragraph.';
-    const pages = await parser.parse(Buffer.from(text, 'utf8'), 'text/plain', 'notes.txt');
-    expect(pages).toEqual([{ page: 1, markdown: text }]);
+    const parsed = await parser.parse(Buffer.from(text, 'utf8'), 'text/plain', 'notes.txt');
+    expect(parsed).toEqual({ pages: [{ page: 1, markdown: text }], warnings: [] });
   });
 
   it('drops a UTF-8 byte order mark', async () => {
     const buf = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('hello', 'utf8')]);
-    const pages = await parser.parse(buf, 'text/plain', 'notes.txt');
+    const { pages } = await parser.parse(buf, 'text/plain', 'notes.txt');
     expect(pages).toEqual([{ page: 1, markdown: 'hello' }]);
   });
 
   it('accepts a mime with parameters, or an empty mime with a .txt filename', async () => {
     const buf = Buffer.from('hello', 'utf8');
-    await expect(parser.parse(buf, 'text/plain; charset=utf-8', 'a')).resolves.toHaveLength(1);
-    await expect(parser.parse(buf, '', 'a.TXT')).resolves.toHaveLength(1);
-    await expect(parser.parse(buf, 'application/octet-stream', 'a.txt')).resolves.toHaveLength(1);
+    for (const [mime, filename] of [
+      ['text/plain; charset=utf-8', 'a'],
+      ['', 'a.TXT'],
+      ['application/octet-stream', 'a.txt'],
+    ] as const) {
+      expect((await parser.parse(buf, mime, filename)).pages).toHaveLength(1);
+    }
   });
 
   it.each([

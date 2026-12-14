@@ -67,9 +67,19 @@ describe('FakeParser', () => {
       { page: 2, markdown: 'body' },
     ];
     const parser: DocumentParser = new FakeParser(pages);
-    await expect(parser.parse(Buffer.from('x'), 'application/pdf', 'a.pdf')).resolves.toEqual(
+    await expect(parser.parse(Buffer.from('x'), 'application/pdf', 'a.pdf')).resolves.toEqual({
       pages,
-    );
+      warnings: [],
+    });
+  });
+
+  it('returns the warnings it was given', async () => {
+    const pages: ParsedPage[] = [{ page: 1, markdown: 'body' }];
+    const parser: DocumentParser = new FakeParser(pages, ['tables_degraded']);
+    await expect(parser.parse(Buffer.from('x'), 'application/pdf', 'a.pdf')).resolves.toEqual({
+      pages,
+      warnings: ['tables_degraded'],
+    });
   });
 });
 
