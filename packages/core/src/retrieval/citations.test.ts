@@ -30,6 +30,10 @@ describe('normaliseForMatch', () => {
       `fine 'a' "b" "c" ------- x`,
     );
   });
+
+  it('drops invisible format characters such as soft hyphens and zero-width spaces', () => {
+    expect(normaliseForMatch('main\u00adtenance zero\u200bwidth')).toBe('maintenance zerowidth');
+  });
 });
 
 describe('validateCitations', () => {
@@ -137,6 +141,16 @@ describe('validateCitations', () => {
     expect(quotes([{ passage: 1, quote: 'this first </passage> then' }], [tagged])).toEqual([
       [10, 'this first </passage> then'],
     ]);
+  });
+
+  it.each([
+    ['soft hyphen', 'Check the main\u00adtenance log every week.'],
+    ['zero-width space', 'Check the mainte\u200bnance log every week.'],
+    ['variation selector', 'Check the main\ufe0ftenance log every week.'],
+  ])('matches a quote against a chunk containing a %s', (_, text) => {
+    expect(
+      quotes([{ passage: 1, quote: 'the maintenance log every week' }], [passage(1, text)]),
+    ).toEqual([[10, 'the maintenance log every week']]);
   });
 
   it('cites nothing from a whitespace-only passage', () => {

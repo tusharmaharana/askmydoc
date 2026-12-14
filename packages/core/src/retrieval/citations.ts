@@ -6,12 +6,14 @@ import type { ModelCitation } from './reply';
 export const MIN_QUOTE_CHARS = 15;
 
 /**
- * Folds the differences a model introduces when it copies text (Unicode forms, curly vs straight
- * quotes, dash variants, case, whitespace runs) so a verbatim quote matches its source.
+ * Folds the differences a model introduces when it copies text (Unicode forms, invisible
+ * default-ignorable characters such as soft hyphens, curly vs straight quotes, dash variants, case, whitespace runs)
+ * so a verbatim quote matches its source.
  */
 export function normaliseForMatch(text: string): string {
   return text
     .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
     .replace(/[‐‑‒–—―−]/g, '-')

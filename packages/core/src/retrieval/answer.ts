@@ -58,7 +58,7 @@ export async function answerQuestion(
   }
   const { hits, bestSimilarity } = await deps.search(userId, vector, question, TOP_K);
   // Gated on vector similarity, not the fused score, so a keyword match alone never lets a
-  // question through. Negated >= so a NaN (e.g. from a zero-length vector) refuses too.
+  // question through. Negated >= so a NaN (e.g. from an all-zero vector) refuses too.
   if (hits.length === 0 || bestSimilarity === null || !(bestSimilarity >= MIN_SCORE)) {
     return refuse('no_evidence');
   }
