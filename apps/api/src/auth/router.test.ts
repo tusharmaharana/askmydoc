@@ -74,6 +74,9 @@ describe('GET /api/auth/github', () => {
     expect(cookie).toMatch(/Max-Age=600/);
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Lax/);
+    expect(cookie).toMatch(/Path=\/api\/auth\/github(;|$)/);
+    expect(cookie).not.toMatch(/Domain=/i);
+    expect(cookie).not.toMatch(/Secure/);
     expect(res.headers.location).toBe(`https://github.test/authorize?state=${state}`);
   });
 
@@ -142,11 +145,13 @@ describe('GET /api/auth/github/callback', () => {
     expect(exchangeCode).toHaveBeenCalledWith('the-code');
     expect(getUser).toHaveBeenCalledWith('gh-access-token');
     expect(cookieNamed(res, 'oauth_state')).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect(cookieNamed(res, 'oauth_state')).toMatch(/Path=\/api\/auth\/github(;|$)/);
 
     const sidCookie = cookieNamed(res, 'sid')!;
     expect(sidCookie).toMatch(/HttpOnly/);
     expect(sidCookie).toMatch(/SameSite=Lax/);
-    expect(sidCookie).toMatch(/Path=\//);
+    expect(sidCookie).toMatch(/Path=\/(;|$)/);
+    expect(sidCookie).not.toMatch(/Domain=/i);
     expect(sidCookie).not.toMatch(/Secure/);
     const sid = cookieValue(res, 'sid');
     expect(Buffer.from(sid, 'base64url')).toHaveLength(32);
@@ -194,12 +199,22 @@ describe('GET /api/auth/github/callback', () => {
   });
 
   it('marks the cookies Secure when WEB_ORIGIN is https', async () => {
-    const a = createApp({ ...testDeps(), github: fakeGithub(), webOrigin: 'https://docs.example' });
+    const a = createApp({ ...testDeps(), github: fakeGithub(), webOrigin: 'https://askmydoc.example' });
     const { res, state } = await startSignIn(a);
-    expect(cookieNamed(res, 'oauth_state')).toMatch(/Secure/);
+    const stateCookie = cookieNamed(res, 'oauth_state')!;
+    expect(stateCookie).toMatch(/Secure/);
+    expect(stateCookie).toMatch(/HttpOnly/);
+    expect(stateCookie).toMatch(/SameSite=Lax/);
+    expect(stateCookie).toMatch(/Path=\/api\/auth\/github(;|$)/);
+    expect(stateCookie).not.toMatch(/Domain=/i);
     const done = await callback(a, `code=c&state=${state}`, state);
-    expect(done.headers.location).toBe('https://docs.example/');
-    expect(cookieNamed(done, 'sid')).toMatch(/Secure/);
+    expect(done.headers.location).toBe('https://askmydoc.example/');
+    const sidCookie = cookieNamed(done, 'sid')!;
+    expect(sidCookie).toMatch(/Secure/);
+    expect(sidCookie).toMatch(/HttpOnly/);
+    expect(sidCookie).toMatch(/SameSite=Lax/);
+    expect(sidCookie).toMatch(/Path=\/(;|$)/);
+    expect(sidCookie).not.toMatch(/Domain=/i);
   });
 });
 
@@ -336,8 +351,12 @@ describe('POST /api/auth/logout', () => {
     const { sid } = await signIn(a);
     const res = await request(a).post('/api/auth/logout').set('Cookie', `sid=${sid}`);
     expect(res.status).toBe(204);
-    expect(cookieNamed(res, 'sid')).toMatch(/Expires=Thu, 01 Jan 1970/);
-    expect(cookieNamed(res, 'sid')).toMatch(/Path=\//);
+    const cleared = cookieNamed(res, 'sid')!;
+    expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect(cleared).toMatch(/Path=\/(;|$)/);
+    expect(cleared).toMatch(/SameSite=Lax/);
+    expect(cleared).toMatch(/HttpOnly/);
+    expect(cleared).not.toMatch(/Domain=/i);
     expect(await ownerDb().execute(sql`select id from sessions`)).toEqual([]);
     const me = await request(a).get('/api/auth/me').set('Cookie', `sid=${sid}`);
     expect(me.status).toBe(401);
