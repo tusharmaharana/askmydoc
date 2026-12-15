@@ -27,3 +27,57 @@
 .on-ink :focus-visible {
   outline-color: var(--color-sheet);
 }
+
+/* pdf.js's text layer: transparent text laid over the canvas so the quote can be found, marked
+   and selected. A subset of pdfjs-dist/web/pdf_viewer.css (the full file styles a whole viewer).
+   pdf.js sets --font-height, --scale-x and --rotate per span and --min-font-size on the layer. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.textLayer .markedContent {
+  display: contents;
+}
+
+.textLayer ::selection {
+  background: color-mix(in srgb, AccentColor, transparent 50%);
+}
+
+/* The canvas already shows the words; multiply tints them with the marker instead of hiding them. */
+.textLayer mark {
+  color: transparent;
+  mix-blend-mode: multiply;
+}
+
+/* The newline pdf-view.tsx adds after each line break sits outside every span, so a mark
+   around it has no position on the page. */
+.textLayer > mark {
+  display: none;
+}

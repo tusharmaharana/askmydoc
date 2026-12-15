@@ -7,20 +7,26 @@ import { ApiRequestError, fetchVersionFile, getDocument } from '../api';
 import { formatWhen } from '../format';
 import { useViewer, type ViewerTarget } from './viewer-context';
 
-/** What every file-type renderer receives; `onPageCount` reports pages for paged formats. */
+/**
+ * What every file-type renderer receives. Paged formats report their page count with
+ * `onPageCount` and the page on screen with `onPageChange`, for the panel's header.
+ */
 export type RendererProps = {
   blob: Blob;
   page?: number;
   quote?: string;
   onPageCount?(n: number): void;
+  onPageChange?(page: number): void;
 };
 
 const TextView = lazy(() => import('./text-view'));
+const PdfView = lazy(() => import('./pdf-view'));
 
 function Renderer({ mime, ...props }: RendererProps & { mime: string }) {
   if (mime === 'text/plain' || mime === 'text/markdown') {
     return <TextView {...props} markdown={mime === 'text/markdown'} />;
   }
+  if (mime === 'application/pdf') return <PdfView {...props} />;
   return <Note>Preview not available yet</Note>;
 }
 
@@ -39,6 +45,8 @@ function Note({ children }: { children: string }) {
 // Keyed by target in the panel, so each open starts from a clean state and a fresh DOM.
 function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [pageShown, setPageShown] = useState<number | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -78,6 +86,12 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
                 <span>{loaded.version.filename}</span>
                 {' · '}
                 <span>{`uploaded ${formatWhen(loaded.version.createdAt)}`}</span>
+                {pageCount !== null && pageShown !== null && (
+                  <>
+                    {' · '}
+                    <span>{`page ${pageShown} of ${pageCount}`}</span>
+                  </>
+                )}
               </p>
             </>
           )}
@@ -103,6 +117,8 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
               blob={loaded.file}
               page={target.page}
               quote={target.quote}
+              onPageCount={setPageCount}
+              onPageChange={setPageShown}
             />
           </Suspense>
         )}
