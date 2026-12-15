@@ -1,4 +1,4 @@
-import { and, eq, gt, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import { ownerDb } from '../connection';
 import { sessions, users } from '../schema';
 
@@ -20,7 +20,7 @@ export async function ensureUser(userId: string): Promise<void> {
 /** A signed-in user. */
 export interface User {
   id: string;
-  /** Null for fake-auth users. */
+  /** Null for password and fake-auth users. */
   githubId: number | null;
   login: string;
   name: string | null;
@@ -48,7 +48,39 @@ export async function upsertGithubUser(
   return user!;
 }
 
-/** The user with id `userId` (GitHub or fake-auth), or null. */
+/**
+ * Creates an email-and-password user with no GitHub id. `email` must already be trimmed and
+ * lowercased; `passwordHash` is the full PHC string. Returns null when the email is taken.
+ */
+export async function createPasswordUser(input: {
+  email: string;
+  login: string;
+  passwordHash: string;
+}): Promise<User | null> {
+  const [user] = await ownerDb()
+    .insert(users)
+    .values(input)
+    .onConflictDoNothing({ target: users.email })
+    .returning(userColumns);
+  return user ?? null;
+}
+
+/**
+ * The email-and-password user with `email` (already trimmed and lowercased) and its stored
+ * password hash, or null. GitHub and fake-auth users are never returned.
+ */
+export async function getPasswordUserByEmail(
+  email: string,
+): Promise<{ user: User; passwordHash: string } | null> {
+  const [row] = await ownerDb()
+    .select({ user: userColumns, passwordHash: users.passwordHash })
+    .from(users)
+    .where(and(eq(users.email, email), isNotNull(users.passwordHash)));
+  if (!row?.passwordHash) return null;
+  return { user: row.user, passwordHash: row.passwordHash };
+}
+
+/** The user with id `userId` (GitHub, password or fake-auth), or null. */
 export async function getUser(userId: string): Promise<User | null> {
   const [user] = await ownerDb().select(userColumns).from(users).where(eq(users.id, userId));
   return user ?? null;
