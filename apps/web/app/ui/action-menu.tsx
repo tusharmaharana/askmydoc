@@ -2,13 +2,12 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-/** One entry in an ActionMenu; a disabled item stays focusable so its hint can be read. */
+/** One entry in an ActionMenu; a disabled item stays focusable so screen readers still list it. */
 export type MenuItem = {
   label: string;
   onSelect(): void;
   danger?: boolean;
   disabled?: boolean;
-  hint?: string;
 };
 
 /** Classes for the table cell that holds an ActionMenu: the menu's button fills the cell. */
@@ -99,9 +98,6 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
               className={`flex h-10 w-full items-center px-3 text-left text-body ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
             >
               {item.label}
-              {item.disabled && item.hint && (
-                <span className="block text-small text-muted">{item.hint}</span>
-              )}
             </button>
           ))}
         </div>

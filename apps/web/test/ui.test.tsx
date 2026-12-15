@@ -94,7 +94,7 @@ describe('ActionMenu', () => {
     );
   });
 
-  it('shows the hint of a disabled item and does not call it', async () => {
+  it('shows a disabled item without calling it', async () => {
     const onSelect = vi.fn();
     render(
       <ActionMenu
@@ -105,7 +105,6 @@ describe('ActionMenu', () => {
             onSelect,
             danger: true,
             disabled: true,
-            hint: "The active file can't be deleted",
           },
         ]}
       />,
@@ -113,7 +112,6 @@ describe('ActionMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
     const item = screen.getByRole('menuitem', { name: /Delete/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText("The active file can't be deleted")).toBeTruthy();
     await userEvent.click(item);
     await userEvent.keyboard('{Enter}');
     expect(onSelect).not.toHaveBeenCalled();

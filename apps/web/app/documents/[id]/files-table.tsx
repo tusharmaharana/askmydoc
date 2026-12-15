@@ -85,7 +85,7 @@ export function FilesTable({
     if (version.status === 'failed') return [remove];
     if (version.status !== 'ready') return [];
     if (version.isActive) {
-      return [{ ...remove, disabled: true, hint: "The active file can't be deleted" }];
+      return [{ ...remove, disabled: true }];
     }
     return [{ label: 'Mark active', onSelect: () => void markActive(version) }, remove];
   }

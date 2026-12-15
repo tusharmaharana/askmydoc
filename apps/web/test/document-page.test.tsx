@@ -167,7 +167,7 @@ describe('Document page', () => {
     expect(document.body.textContent).not.toContain('ECONNRESET');
   });
 
-  it('offers only a disabled Delete with a hint on the active file', async () => {
+  it('offers only a disabled Delete, with no explanation, on the active file', async () => {
     const api = stubApi({ [`GET ${PATH}`]: () => json(leave()) });
     await renderPage();
     await screen.findByRole('button', { name: 'leave-2026.pdf' });
@@ -176,7 +176,7 @@ describe('Document page', () => {
     const items = screen.getAllByRole('menuitem');
     expect(items).toHaveLength(1);
     expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
-    expect(items[0]?.textContent).toBe("DeleteThe active file can't be deleted");
+    expect(items[0]?.textContent).toBe('Delete');
     await userEvent.click(items[0]!);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.calls(`DELETE ${PATH}/versions/${active.id}`)).toBe(0);

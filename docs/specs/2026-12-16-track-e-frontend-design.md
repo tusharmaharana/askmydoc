@@ -57,7 +57,7 @@ Success: a first-time user can sign in, upload a PDF/DOCX/TXT/MD file, watch it 
 - Menu by status:
   | Row | ⋯ menu |
   |---|---|
-  | Active | **Delete** shown disabled with "The active file can't be deleted" |
+  | Active | **Delete** shown disabled, with no explanation line |
   | Inactive (ready) | **Mark active**, **Delete** (red) |
   | Processing | no actions (menu disabled) |
   | Failed | **Delete** (red) |
