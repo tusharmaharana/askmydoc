@@ -42,7 +42,7 @@ Success: a first-time user can sign in, upload a PDF/DOCX/TXT/MD file, watch it 
 - **Upload document** button: file picker accepting every type the API accepts (#118): `.pdf,.docx,.txt,.md` plus their mime types, derived from one constant in `apps/web` kept in step with `SUPPORTED_MIME` in `@askmydoc/shared` (a test pins the value against the shared list). Always creates a **new document** (title = filename, renamable later). No "add to existing document" choice here.
 - Client-side checks before sending: size ≤ `MAX_UPLOAD_BYTES` and `resolveMime(file.type, file.name)` not null; otherwise show the matching message without calling the API. The API remains the authority.
 - After an upload the file input is reset, so the same file can't be submitted twice by accident (#74).
-- Table columns: **Name** (link to the document page), **File** (type of the active file, e.g. "PDF", plus progress: "processing…", "failed" from `latestStatus`), **Last updated** (`updatedAt`), **Status** (pill **Enabled** / **Disabled**) followed by a **⋯** menu: **Disable** / **Enable**, and **Delete** in red.
+- Table columns: **Name** (link to the document page), **File** (type of the active file, e.g. "PDF", plus progress: "processing…", "failed" from `latestStatus`), **Last updated** (`updatedAt`), **Status** (pill **Enabled** / **Disabled**) followed by a **⋯** menu: **Rename** (the name becomes an inline input: Enter saves with `PATCH { title }`, Esc cancels, a blank title is never sent), **Disable** / **Enable**, and **Delete** in red. Document-level changes live here; the document page holds only file (version) actions.
 - Disabled rows are greyed. A line above the table: "Only enabled documents are used to answer your questions."
 - Delete asks for confirmation ("Delete *Leave policy* and all its files? This can't be undone.") before calling `DELETE /api/documents/:id`.
 - Empty state: an invitation to upload the first document.
@@ -50,7 +50,7 @@ Success: a first-time user can sign in, upload a PDF/DOCX/TXT/MD file, watch it 
 
 ### Document page (`/documents/[id]`)
 
-- Title (with **Rename**, inline edit, `PATCH { title }`), a line "Answers come from the active file", and **Upload new version** (`POST /api/documents/:id/versions`, same accept list and checks). The current active file keeps answering until the new one is ready.
+- A ← back link to Documents, the title, a line "Answers come from the active file", and **Upload new version** (`POST /api/documents/:id/versions`, same accept list and checks). The current active file keeps answering until the new one is ready.
 - Files table, ordered as the API returns them (active first, then newest): **File** (filename; clicking opens it in the viewer), **Size**, **Uploaded** (`createdAt`), **Status** pill followed by a **⋯** menu.
 - Pills: **Active**, **Inactive**, **Processing…** (pending or processing), **Failed** (with the error shown as a tooltip/secondary line in friendly words).
 - Menu by status:

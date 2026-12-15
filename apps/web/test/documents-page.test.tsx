@@ -27,11 +27,7 @@ afterEach(() => {
 
 const PDF = 'application/pdf';
 
-function row(
-  title: string,
-  overrides: Partial<DocumentSummary> = {},
-  mime = PDF,
-): DocumentSummary {
+function row(title: string, overrides: Partial<DocumentSummary> = {}, mime = PDF): DocumentSummary {
   return {
     ...doc(title, 'ready'),
     activeVersion: version({ filename: title, mime }),
@@ -120,17 +116,83 @@ describe('Documents page', () => {
     expect(rowOf('Leave policy').className).not.toContain('text-muted');
     await openMenu('Leave policy');
     const items = screen.getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Disable', 'Delete']);
-    expect(items[1]?.className).toContain('text-danger');
+    expect(items.map((i) => i.textContent)).toEqual(['Rename', 'Disable', 'Delete']);
+    expect(items[2]?.className).toContain('text-danger');
     await userEvent.keyboard('{Escape}');
 
     expect(within(rowOf('Old memo')).getByText('Disabled')).toBeTruthy();
     expect(rowOf('Old memo').className).toContain('text-muted');
     await openMenu('Old memo');
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Rename',
       'Enable',
       'Delete',
     ]);
+  });
+
+  it('renames a document inline from its menu: Enter saves, then the list refreshes', async () => {
+    const leave = row('Leave policy');
+    let title = 'Leave policy';
+    let patchBody: unknown;
+    const api = stubApi({
+      'GET /api/documents': () => json([{ ...leave, title }]),
+      [`PATCH /api/documents/${leave.id}`]: (init) => {
+        patchBody = JSON.parse(String(init?.body));
+        title = 'Leave rules';
+        return json(detail(title, undefined, { id: leave.id }));
+      },
+    });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Title' });
+    expect(input.value).toBe('Leave policy');
+    expect(document.activeElement).toBe(input);
+    await userEvent.clear(input);
+    await userEvent.type(input, '  Leave rules {Enter}');
+
+    expect(await screen.findByRole('link', { name: 'Leave rules' })).toBeTruthy();
+    expect(patchBody).toEqual({ title: 'Leave rules' });
+    expect(api.calls(`PATCH /api/documents/${leave.id}`)).toBe(1);
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Actions for Leave rules' }),
+    );
+  });
+
+  it('cancels a rename with Esc and never sends a blank title', async () => {
+    const leave = row('Leave policy');
+    const api = stubApi({ 'GET /api/documents': () => json([leave]) });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' draft{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Leave policy' })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Actions for Leave policy' }),
+    );
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: 'Title' });
+    await userEvent.clear(input);
+    await userEvent.type(input, '   {Enter}');
+    expect(api.calls(`PATCH /api/documents/${leave.id}`)).toBe(0);
+  });
+
+  it('puts the upload button at the end of the header and lets the table fill the page', async () => {
+    stubApi({ 'GET /api/documents': () => json([row('Leave policy')]) });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+    const header = screen.getByRole('heading', { name: 'Documents' }).parentElement!;
+    expect(header.className).toContain('justify-between');
+    expect(header.className).not.toMatch(/max-w-/);
+    expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();
   });
 
   it('disables a document, then refreshes the list', async () => {

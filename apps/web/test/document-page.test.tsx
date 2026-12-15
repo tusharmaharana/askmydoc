@@ -87,14 +87,16 @@ async function openMenu(filename: string) {
 }
 
 describe('Document page', () => {
-  it('shows a breadcrumb back to Documents', async () => {
+  it('shows a back arrow to Documents and no rename on the document page', async () => {
     stubApi({ [`GET ${PATH}`]: () => json(leave()) });
     await renderPage();
-    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(crumbs).getByRole('link', { name: 'Documents' }).getAttribute('href')).toBe(
+    await screen.findByRole('heading', { level: 1, name: 'Leave policy' });
+    expect(screen.getByRole('link', { name: 'Back to documents' }).getAttribute('href')).toBe(
       '/documents',
     );
-    expect(within(crumbs).getByText('Leave policy').getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+    expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();
   });
 
   it('shows the title, the active-file line and each file in API order', async () => {
@@ -281,49 +283,6 @@ describe('Document page', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       "That can't be done right now. Refresh and try again.",
     );
-  });
-
-  it('renames inline: Enter saves the new title', async () => {
-    let current = leave();
-    let patchBody: unknown;
-    const api = stubApi({
-      [`GET ${PATH}`]: () => json(current),
-      [`PATCH ${PATH}`]: (init) => {
-        patchBody = JSON.parse(String(init?.body));
-        current = leave(undefined, 'Leave rules');
-        return json(current);
-      },
-    });
-    await renderPage();
-    await screen.findByRole('heading', { name: 'Leave policy' });
-
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    const input = screen.getByRole('textbox', { name: 'Title' });
-    expect((input as HTMLInputElement).value).toBe('Leave policy');
-    await userEvent.clear(input);
-    await userEvent.type(input, '  Leave rules {Enter}');
-    expect(await screen.findByRole('heading', { name: 'Leave rules' })).toBeTruthy();
-    expect(patchBody).toEqual({ title: 'Leave rules' });
-    expect(api.calls(`PATCH ${PATH}`)).toBe(1);
-    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
-  });
-
-  it('cancels a rename with Esc and never sends a blank title', async () => {
-    const api = stubApi({ [`GET ${PATH}`]: () => json(leave()) });
-    await renderPage();
-    await screen.findByRole('heading', { name: 'Leave policy' });
-
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' draft{Escape}');
-    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Leave policy' })).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' }));
-
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    const input = screen.getByRole('textbox', { name: 'Title' });
-    await userEvent.clear(input);
-    await userEvent.type(input, '   {Enter}');
-    expect(api.calls(`PATCH ${PATH}`)).toBe(0);
   });
 
   it('uploads a new version of this document', async () => {

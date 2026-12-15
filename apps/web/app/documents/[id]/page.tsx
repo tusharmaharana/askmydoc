@@ -8,7 +8,6 @@ import { PageLayout } from '../../ui/page-layout';
 import { useViewer } from '../../viewer/viewer-context';
 import { UploadButton } from '../upload-button';
 import { FilesTable } from './files-table';
-import { TitleEditor } from './title-editor';
 
 export default function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -22,18 +21,8 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
 
   if (missing) {
     return (
-      <PageLayout
-        header={
-          <>
-            <h1 className="font-serif text-2xl font-semibold">This document doesn&apos;t exist</h1>
-          </>
-        }
-      >
-        <div className="px-8 py-6">
-          <Link href="/documents" className="text-sm underline">
-            Back to documents
-          </Link>
-        </div>
+      <PageLayout header={<Heading>This document doesn&apos;t exist</Heading>}>
+        <div className="px-8 py-6 text-sm text-muted">It may have been deleted.</div>
       </PageLayout>
     );
   }
@@ -41,18 +30,13 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
   return (
     <PageLayout
       header={
-        <>
-          <Breadcrumb current={document?.title} />
-          {document && (
-            <div className="flex max-w-4xl items-start justify-between gap-4">
-              <TitleEditor documentId={id} title={document.title} onSaved={refresh} />
-              <UploadButton label="Upload new version" onUpload={upload} />
-            </div>
-          )}
-        </>
+        <div className="flex items-center justify-between gap-4">
+          <Heading>{document?.title ?? ''}</Heading>
+          {document && <UploadButton label="Upload new version" onUpload={upload} />}
+        </div>
       }
     >
-      <div className="max-w-4xl px-8 py-6">
+      <div className="px-8 py-6">
         {failed && (
           <p role="alert" className="mb-4 text-sm text-danger">
             Could not load this document.
@@ -74,24 +58,18 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
   );
 }
 
-function Breadcrumb({ current }: { current?: string }) {
+function Heading({ children }: { children: string }) {
   return (
-    <nav aria-label="Breadcrumb" className="mb-2 text-sm text-muted">
-      <ol className="flex min-w-0 items-center gap-2">
-        <li>
-          <Link href="/documents" className="hover:text-ink hover:underline">
-            Documents
-          </Link>
-        </li>
-        {current && (
-          <>
-            <li aria-hidden="true">›</li>
-            <li aria-current="page" className="truncate text-ink">
-              {current}
-            </li>
-          </>
-        )}
-      </ol>
-    </nav>
+    <div className="flex min-w-0 items-center gap-3">
+      <Link
+        href="/documents"
+        aria-label="Back to documents"
+        title="Back to documents"
+        className="rounded-md px-2 py-1 text-xl text-muted hover:bg-sheet hover:text-ink"
+      >
+        <span aria-hidden="true">←</span>
+      </Link>
+      <h1 className="truncate font-serif text-2xl font-semibold">{children}</h1>
+    </div>
   );
 }

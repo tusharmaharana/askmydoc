@@ -18,13 +18,13 @@ export default function DocumentsPage() {
   return (
     <PageLayout
       header={
-        <div className="flex max-w-4xl items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4">
           <h1 className="font-serif text-2xl font-semibold">Documents</h1>
           {!empty && <UploadButton label="Upload document" onUpload={upload} />}
         </div>
       }
     >
-      <div className="max-w-4xl px-8 py-6">
+      <div className="px-8 py-6">
         {failed && (
           <p role="alert" className="text-sm text-danger">
             Could not load your documents.
