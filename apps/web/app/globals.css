@@ -70,10 +70,11 @@
   background: color-mix(in srgb, AccentColor, transparent 50%);
 }
 
-/* The canvas already shows the words; multiply tints them with the marker instead of hiding them. */
+/* The text layer's words are transparent over the canvas's, so an opaque marker would hide the
+   cited glyphs; a translucent one tints them, as pdf.js's own .highlight does. */
 .textLayer mark {
   color: transparent;
-  mix-blend-mode: multiply;
+  background-color: color-mix(in srgb, var(--color-marker) 45%, transparent);
 }
 
 /* The newline pdf-view.tsx adds after each line break sits outside every span, so a mark

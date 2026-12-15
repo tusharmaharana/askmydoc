@@ -112,10 +112,12 @@ export default function PdfView({ blob, page, quote, onPageCount, onPageChange }
       // Only the cited page triggers the search, so turning pages never jumps away on its own.
       if (searched.current || current !== cited) return;
       searched.current = true;
-      const other = await firstPageWith(pdf, quote, current);
-      if (!live) return;
-      if (other) setCurrent(other);
-      else setUnmarked(true);
+      // The page is already on screen, so a failed search only means the passage stays unmarked.
+      const other = await firstPageWith(pdf, quote, current).catch(() => null);
+      // A miss is recorded even if the reader has turned the page meanwhile, so the note is
+      // there when they come back; a hit only jumps while the cited page is still shown.
+      if (other === null) setUnmarked(true);
+      else if (live) setCurrent(other);
     })().catch(() => live && setFailed(true));
     return () => {
       live = false;

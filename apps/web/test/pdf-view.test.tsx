@@ -40,7 +40,8 @@ vi.mock('pdfjs-dist', () => {
   return { GlobalWorkerOptions: {}, TextLayer, getDocument: pdfjs.getDocument };
 });
 
-function fakePdf(pages = PAGES) {
+// `beforeText` lets a test hold back or fail one page's text, e.g. during the fallback search.
+function fakePdf(pages = PAGES, beforeText: (n: number) => Promise<void> = async () => {}) {
   const viewport = { width: 600, height: 800, scale: 1 };
   pdfjs.getDocument.mockImplementation((options: unknown) => {
     pdfjs.options.push(options);
@@ -51,7 +52,10 @@ function fakePdf(pages = PAGES) {
         destroy: vi.fn(),
         getPage: async (n: number) => ({
           getViewport: () => viewport,
-          getTextContent: async () => ({ items: pages[n - 1] }),
+          getTextContent: async () => {
+            await beforeText(n);
+            return { items: pages[n - 1] };
+          },
           render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
           cleanup: vi.fn(),
         }),
@@ -110,6 +114,46 @@ describe('PdfView', () => {
     expect(container.querySelector('mark')).toBeNull();
   });
 
+  it('jumps to the first match in page order when the quote is on pages 1 and 3', async () => {
+    const pages = [
+      [{ str: 'Check the tyres weekly.', hasEOL: false }],
+      [{ str: 'Nothing about tyres here.', hasEOL: false }],
+      [{ str: 'Again: check the tyres weekly.', hasEOL: false }],
+    ];
+    fakePdf(pages);
+    const { container } = render(<PdfView blob={blob()} page={2} quote="check the tyres weekly" />);
+    await vi.waitFor(() => expect(container.querySelector('mark[data-quote]')).not.toBeNull());
+    expect(container.querySelector('.textLayer')?.textContent).toBe('Check the tyres weekly.');
+  });
+
+  it('keeps the note when pages are turned while the search runs', async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fakePdf(PAGES, (n) => (n === 1 ? held : Promise.resolve()));
+    const { container } = render(<PdfView blob={blob()} page={2} quote="Replace the brake pads." />);
+    expect(await shownPage(container)).toContain('Clean and lubricate');
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await vi.waitFor(() =>
+      expect(container.querySelector('.textLayer')?.textContent).toContain('Tyre pressure'),
+    );
+    release();
+    await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(await screen.findByText(NOTE)).toBeTruthy();
+    expect(container.querySelector('.textLayer')?.textContent).toContain('Clean and lubricate');
+  });
+
+  it('keeps the cited page with the note when searching other pages fails', async () => {
+    fakePdf(PAGES, async (n) => {
+      if (n === 1) throw new Error('Bad XRef entry');
+    });
+    const { container } = render(<PdfView blob={blob()} page={2} quote="Replace the brake pads." />);
+    expect(await screen.findByText(NOTE)).toBeTruthy();
+    expect(container.querySelector('.textLayer')?.textContent).toContain('Clean and lubricate');
+    expect(screen.queryByText('Could not load this file.')).toBeNull();
+  });
+
   it('opens on page 1 with no mark when there is no quote', async () => {
     fakePdf();
     const onPageCount = vi.fn();
@@ -148,7 +192,7 @@ describe('PdfView', () => {
     expect(prev.disabled).toBe(true);
   });
 
-  it('loads the file with nothing from it evaluated', async () => {
+  it('loads with XFA off and renders no links', async () => {
     fakePdf();
     const { container } = render(<PdfView blob={blob()} />);
     await shownPage(container);
