@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import type { DocumentDetail, VersionSummary } from '@askmydoc/shared';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FilesTable } from '../app/documents/[id]/files-table';
+import { useDocument } from '../app/use-document';
+import { polyfillDialog } from './dialog';
+import { apiError, detail, json, stubApi, version } from './fake-api';
+
+beforeAll(polyfillDialog);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const ID = '22222222-2222-4222-8222-000000000042';
+const PATH = `/api/documents/${ID}`;
+
+const active = version({
+  id: '33333333-3333-4333-8333-000000000001',
+  versionNo: 3,
+  filename: 'leave-2026.pdf',
+  sizeBytes: 2048,
+  isActive: true,
+  createdAt: '2026-11-03T09:30:00.000Z',
+});
+const older = version({
+  id: '33333333-3333-4333-8333-000000000002',
+  versionNo: 2,
+  filename: 'leave.txt',
+  sizeBytes: 300,
+  isActive: false,
+  createdAt: '2026-11-02T09:30:00.000Z',
+});
+const processing = version({
+  id: '33333333-3333-4333-8333-000000000003',
+  versionNo: 4,
+  filename: 'leave-draft.docx',
+  status: 'processing',
+  isActive: false,
+});
+const failed = version({
+  id: '33333333-3333-4333-8333-000000000004',
+  versionNo: 1,
+  filename: 'scan.pdf',
+  status: 'failed',
+  error: 'document is empty',
+  isActive: false,
+});
+
+function leave(
+  versions: VersionSummary[] = [active, older],
+  title = 'Leave policy',
+): DocumentDetail {
+  return detail(title, versions, { id: ID });
+}
+
+function FilesOfDocument() {
+  const { document, refresh } = useDocument(ID);
+  if (!document) return null;
+  return (
+    <FilesTable
+      documentId={ID}
+      versions={document.versions}
+      refresh={refresh}
+      onOpenFile={() => undefined}
+    />
+  );
+}
+
+async function renderPage() {
+  await act(async () => {
+    render(<FilesOfDocument />);
+  });
+}
+
+function rowOf(filename: string): HTMLElement {
+  return screen.getByRole('button', { name: filename }).closest('tr') as HTMLElement;
+}
+
+async function openMenu(filename: string) {
+  await userEvent.click(screen.getByRole('button', { name: `Actions for ${filename}` }));
+}
+
+describe('Files table', () => {
+  it('labels files Active, Inactive, Processing… and Failed with a friendly reason', async () => {
+    stubApi({ [`GET ${PATH}`]: () => json(leave([active, older, processing, failed])) });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave-2026.pdf' });
+
+    expect(within(rowOf('leave-2026.pdf')).getByText('Active')).toBeTruthy();
+    expect(within(rowOf('leave.txt')).getByText('Inactive')).toBeTruthy();
+    expect(within(rowOf('leave-draft.docx')).getByText('Processing…')).toBeTruthy();
+    const failedRow = rowOf('scan.pdf');
+    expect(within(failedRow).getByText('Failed')).toBeTruthy();
+    expect(within(failedRow).getByText('No text was found in this file.')).toBeTruthy();
+    expect(failedRow.textContent).not.toContain('document is empty');
+  });
+
+  it('never shows a raw error it has no words for', async () => {
+    const odd = { ...failed, error: 'ECONNRESET at parser' };
+    stubApi({ [`GET ${PATH}`]: () => json(leave([active, odd])) });
+    await renderPage();
+    await screen.findByRole('button', { name: 'scan.pdf' });
+    expect(within(rowOf('scan.pdf')).getByText('This file could not be processed.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('ECONNRESET');
+  });
+
+  it('offers only a disabled Delete with a hint on the active file', async () => {
+    const api = stubApi({ [`GET ${PATH}`]: () => json(leave()) });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave-2026.pdf' });
+
+    await openMenu('leave-2026.pdf');
+    const items = screen.getAllByRole('menuitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
+    expect(items[0]?.textContent).toBe("DeleteThe active file can't be deleted");
+    await userEvent.click(items[0]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.calls(`DELETE ${PATH}/versions/${active.id}`)).toBe(0);
+  });
+
+  it('disables the menu of a processing file and offers only Delete on a failed one', async () => {
+    stubApi({ [`GET ${PATH}`]: () => json(leave([active, processing, failed])) });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave-2026.pdf' });
+
+    const trigger = screen.getByRole('button', { name: 'Actions for leave-draft.docx' });
+    expect((trigger as HTMLButtonElement).disabled).toBe(true);
+    await openMenu('scan.pdf');
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Delete']);
+    expect(items[0]?.className).toContain('text-danger');
+  });
+
+  it('marks an inactive file active with one request when clicked twice', async () => {
+    let current = leave();
+    const api = stubApi({
+      [`GET ${PATH}`]: () => json(current),
+      [`POST ${PATH}/versions/${older.id}/activate`]: () => {
+        current = leave([
+          { ...older, isActive: true },
+          { ...active, isActive: false },
+        ]);
+        return json(current);
+      },
+    });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave.txt' });
+
+    await openMenu('leave.txt');
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Mark active', 'Delete']);
+    expect(items[1]?.className).toContain('text-danger');
+    await userEvent.dblClick(screen.getByRole('menuitem', { name: 'Mark active' }));
+    await waitFor(() => expect(within(rowOf('leave.txt')).getByText('Active')).toBeTruthy());
+    expect(api.calls(`POST ${PATH}/versions/${older.id}/activate`)).toBe(1);
+  });
+
+  it('sends no second Mark active while the first is still in flight', async () => {
+    let finish: (reply: Response) => void = () => undefined;
+    const api = stubApi({
+      [`GET ${PATH}`]: () => json(leave()),
+      [`POST ${PATH}/versions/${older.id}/activate`]: () =>
+        new Promise<Response>((resolve) => (finish = resolve)),
+    });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave.txt' });
+
+    for (let i = 0; i < 2; i++) {
+      await openMenu('leave.txt');
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Mark active' }));
+    }
+    expect(api.calls(`POST ${PATH}/versions/${older.id}/activate`)).toBe(1);
+    await act(async () => finish(json(leave())));
+  });
+
+  it('confirms before deleting a file, and sends one request when clicked twice', async () => {
+    let current = leave();
+    const api = stubApi({
+      [`GET ${PATH}`]: () => json(current),
+      [`DELETE ${PATH}/versions/${older.id}`]: () => {
+        current = leave([active]);
+        return new Response(null, { status: 204 });
+      },
+    });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave.txt' });
+
+    await openMenu('leave.txt');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain("Delete leave.txt? This can't be undone.");
+    expect(within(dialog).getByText('leave.txt').tagName).toBe('EM');
+
+    await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'leave.txt' })).toBeNull());
+    expect(api.calls(`DELETE ${PATH}/versions/${older.id}`)).toBe(1);
+  });
+
+  it('shows a friendly error when an action fails', async () => {
+    stubApi({
+      [`GET ${PATH}`]: () => json(leave()),
+      [`POST ${PATH}/versions/${older.id}/activate`]: () => apiError(409, 'conflict'),
+    });
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave.txt' });
+    await openMenu('leave.txt');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Mark active' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "That can't be done right now. Refresh and try again.",
+    );
+  });
+});
+
+describe('FilesTable', () => {
+  it('opens a file by its version id when the filename is clicked', async () => {
+    const onOpenFile = vi.fn();
+    render(
+      <FilesTable
+        documentId={ID}
+        versions={[active, older]}
+        refresh={async () => undefined}
+        onOpenFile={onOpenFile}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'leave.txt' }));
+    expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(older.id);
+  });
+});
