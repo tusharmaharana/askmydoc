@@ -208,6 +208,7 @@ All under `/api`, JSON unless noted, all require user except auth + health.
 | `POST /documents/:id/versions` (multipart) | upload new version | C |
 | `POST /documents/:id/versions/:vid/activate` | mark active (must be `ready`) | C |
 | `DELETE /documents/:id/versions/:vid` | delete inactive version (409 if active) | C |
+| `GET /documents/:id/versions/:vid/file` | the version's original file, any status (`Content-Type` = stored mime, `Content-Disposition: inline`, `Cache-Control: private, no-store`, `nosniff`); 404 if not this document's version or the file is gone (#162) | C |
 | `POST /ask` `{ question }` | answer `{ answer, citations[], refused, reason? }` | D |
 
 `Citation = { documentId, documentTitle, versionId, versionNo, page, quote }`. Error shape `{ error: { code, message } }`. Exact Zod schemas written in spec 0.
