@@ -40,7 +40,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
       >
         <p className="text-logo font-semibold">AskMyDoc</p>
       </div>
-      <ul className="mt-4 space-y-1">
+      <ul className="mt-6 space-y-1">
         {LINKS.map(({ href, label }) => {
           const current = isCurrent(pathname, href);
           return (

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Answer } from './answer';
-import { PageHeader } from '../ui/page-layout';
+import { PageHeader, PAGE_BODY } from '../ui/page-layout';
 import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
 import { BUTTON } from '../ui/button';
@@ -95,7 +95,7 @@ export default function AskPage() {
         </div>
       ) : (
         <>
-          <div ref={messages} className="min-h-0 flex-1 overflow-auto px-8 py-6">
+          <div ref={messages} className={`min-h-0 flex-1 overflow-auto ${PAGE_BODY}`}>
             <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8">
               {turns.map((turn) => (
                 <TurnView key={turn.id} turn={turn} />

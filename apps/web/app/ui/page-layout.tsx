@@ -7,6 +7,9 @@ import { BUTTON } from './button';
  * Sharing it keeps their bottom borders on one line.
  */
 export const HEADER_HEIGHT = 'h-24';
+
+/** Padding of a page's scrolling body; the sidebar's links start at the same top offset. */
+export const PAGE_BODY = 'px-8 py-6';
 export const HEADER_BAR = `flex ${HEADER_HEIGHT} shrink-0 items-start pt-6`;
 
 type HeaderProps = {

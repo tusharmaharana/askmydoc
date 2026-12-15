@@ -2,7 +2,7 @@
 
 import { createDocument } from '../api';
 import { useDocuments } from '../use-documents';
-import { PageLayout } from '../ui/page-layout';
+import { PageLayout, PAGE_BODY } from '../ui/page-layout';
 import { UPLOAD_HINT } from '../upload-rules';
 import { DocumentsTable } from './documents-table';
 import { UploadButton } from './upload-button';
@@ -23,7 +23,7 @@ export default function DocumentsPage() {
       actions={!empty && <UploadButton label="Upload" onUpload={upload} />}
       aside={!empty && UPLOAD_HINT}
     >
-      <div className="px-8 py-6">
+      <div className={PAGE_BODY}>
         {failed && (
           <p role="alert" className="text-small text-danger">
             Could not load your documents.

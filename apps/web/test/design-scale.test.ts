@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUTTON, CONTROL } from '../app/ui/button';
 import { INPUT } from '../app/ui/input';
+import { PAGE_BODY } from '../app/ui/page-layout';
 import { TABLE, TD, TH } from '../app/ui/table';
 import { CLICKABLE_ROW } from '../app/ui/clickable-row';
 import { TABLE_HEAD } from '../app/ui/table';
@@ -94,6 +95,19 @@ describe('design scale', () => {
     const adHoc = /\b(?:rounded-(?:sm|md|xl)|h-9)\b/;
     const offenders = sources(APP).filter((file) => adHoc.test(readFileSync(file, 'utf8')));
     expect(offenders.map((file) => file.slice(APP.length + 1))).toEqual([]);
+  });
+
+  it('keeps the global focus ring in the base layer, so a class like focus:outline-none wins', () => {
+    const css = readFileSync(join(APP, 'globals.css'), 'utf8');
+    const unlayered = css.replace(/@layer base \{[\s\S]*?\n\}/g, '');
+    expect(unlayered).not.toMatch(/:focus-visible/);
+    expect(css).toMatch(/@layer base \{[\s\S]*:focus-visible/);
+  });
+
+  it('starts the sidebar links and the page content at the same distance below the top bar', () => {
+    const sidebar = readFileSync(join(APP, 'sidebar.tsx'), 'utf8');
+    expect(PAGE_BODY).toMatch(/\bpy-6\b/);
+    expect(sidebar).toMatch(/<ul className="mt-6\b/);
   });
 
   it('shows input focus on the input border, not as a ring around it', () => {

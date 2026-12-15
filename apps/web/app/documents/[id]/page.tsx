@@ -3,7 +3,7 @@
 import { use } from 'react';
 import { addVersion } from '../../api';
 import { useDocument } from '../../use-document';
-import { PageLayout } from '../../ui/page-layout';
+import { PageLayout, PAGE_BODY } from '../../ui/page-layout';
 import { UPLOAD_HINT } from '../../upload-rules';
 import { useViewer } from '../../viewer/viewer-context';
 import { UploadButton } from '../upload-button';
@@ -24,7 +24,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
   if (missing) {
     return (
       <PageLayout title="This document doesn't exist" back={BACK}>
-        <div className="px-8 py-6 text-small text-muted">It may have been deleted.</div>
+        <div className={`${PAGE_BODY} text-small text-muted`}>It may have been deleted.</div>
       </PageLayout>
     );
   }
@@ -37,7 +37,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       actions={document && <UploadButton label="Upload" onUpload={upload} />}
       aside={document && UPLOAD_HINT}
     >
-      <div className="px-8 py-6">
+      <div className={PAGE_BODY}>
         {failed && (
           <p role="alert" className="mb-4 text-small text-danger">
             Could not load this document.

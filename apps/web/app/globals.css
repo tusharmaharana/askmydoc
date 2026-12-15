@@ -51,15 +51,19 @@ summary {
   cursor: pointer;
 }
 
-/* Offset ink rings show against sheet and paper, and around ink buttons sitting on them. */
-:focus-visible {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 2px;
-}
+/* In the base layer so a utility class (e.g. an input's focus:outline-none) can replace it;
+   unlayered CSS would beat every Tailwind class. */
+@layer base {
+  /* Offset ink rings show against sheet and paper, and around ink buttons sitting on them. */
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
 
-/* On the ink sidebar an ink ring would vanish. */
-.on-ink :focus-visible {
-  outline-color: var(--color-sheet);
+  /* On the ink sidebar an ink ring would vanish. */
+  .on-ink :focus-visible {
+    outline-color: var(--color-sheet);
+  }
 }
 
 /* pdf.js's text layer: transparent text laid over the canvas so the quote can be found, marked
