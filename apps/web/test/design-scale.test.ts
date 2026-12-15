@@ -36,6 +36,11 @@ describe('design scale', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('keeps the icon button hover visible on a hovered table row (rows hover to paper)', () => {
+    expect(BUTTON.icon).not.toMatch(/hover:bg-paper\b/);
+    expect(BUTTON.icon).toMatch(/hover:bg-/);
+  });
+
   it('gives every button variant the same height and text size', () => {
     for (const variant of Object.values(BUTTON)) {
       expect(variant).toMatch(/\bh-9\b/);

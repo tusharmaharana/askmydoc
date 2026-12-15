@@ -84,6 +84,7 @@ describe('Documents page', () => {
       'File',
       'Last updated',
       'Status',
+      'Actions',
     ]);
     expect(screen.getByRole('link', { name: 'Leave policy' }).getAttribute('href')).toBe(
       `/documents/${leave.id}`,
@@ -115,9 +116,13 @@ describe('Documents page', () => {
 
     expect(within(rowOf('Leave policy')).getByText('Enabled')).toBeTruthy();
     // A flex <td> stops being a table cell and breaks the row's alignment.
-    const statusCell = within(rowOf('Leave policy')).getAllByRole('cell')[3];
+    // Status and the menu are separate cells, and no cell is a flex box (that breaks the row).
+    const [, , , statusCell, menuCell] = within(rowOf('Leave policy')).getAllByRole('cell');
+    expect(within(statusCell!).queryByRole('button')).toBeNull();
+    expect(
+      within(menuCell!).getByRole('button', { name: 'Actions for Leave policy' }),
+    ).toBeTruthy();
     expect(statusCell?.className).not.toMatch(/\bflex\b/);
-    expect(statusCell?.firstElementChild?.className).toMatch(/\bflex\b/);
     expect(rowOf('Leave policy').className).not.toContain('text-muted');
     await openMenu('Leave policy');
     const items = screen.getAllByRole('menuitem');
@@ -196,7 +201,7 @@ describe('Documents page', () => {
     await screen.findByRole('link', { name: 'Leave policy' });
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header')!;
     const titleRow = screen.getByRole('heading', { name: 'Documents' }).parentElement!;
-    expect(titleRow.className).toContain('justify-between');
+    expect(titleRow.lastElementChild?.textContent).toBe('Upload document');
     expect(within(titleRow).getByRole('button', { name: 'Upload document' })).toBeTruthy();
     expect(header.className).not.toMatch(/max-w-/);
     expect(within(header).getByText('PDF, Word, text or Markdown · up to 20 MB')).toBeTruthy();

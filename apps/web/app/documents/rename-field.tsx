@@ -47,13 +47,13 @@ export function RenameField({
 
   return (
     <input
-        aria-label="Title"
-        autoFocus
-        value={draft}
-        disabled={saving}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={onKeyDown}
-        className="h-9 w-full rounded-md border border-rule bg-sheet px-2 font-serif font-medium"
-      />
+      aria-label="Title"
+      autoFocus
+      value={draft}
+      disabled={saving}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={onKeyDown}
+      className="h-9 w-full rounded-md border border-rule bg-sheet px-2 font-serif font-medium"
+    />
   );
 }

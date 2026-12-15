@@ -41,19 +41,27 @@ function ChevronLeft() {
 // same height on every page and in the viewer.
 export function PageHeader({ title, subtitle, back, actions, aside }: HeaderProps) {
   return (
-    <header className={`${HEADER_BAR} gap-3 border-b border-rule px-8`}>
-      {back && (
-        <Link href={back.href} aria-label={back.label} title={back.label} className={BUTTON.back}>
-          <ChevronLeft />
-        </Link>
-      )}
+    <header className={`${HEADER_BAR} border-b border-rule px-8`}>
       <div className="min-w-0 flex-1">
-        <div className="flex h-9 items-center justify-between gap-4">
-          <h1 className="truncate font-serif text-title font-semibold">{title}</h1>
+        <div className="flex h-9 items-center gap-3">
+          {back && (
+            <Link
+              href={back.href}
+              aria-label={back.label}
+              title={back.label}
+              className={BUTTON.back}
+            >
+              <ChevronLeft />
+            </Link>
+          )}
+          <h1 className="min-w-0 flex-1 truncate font-serif text-title font-semibold">{title}</h1>
           {actions}
         </div>
         {(subtitle || aside) && (
-          <div className="mt-1 flex justify-between gap-4 text-small text-muted">
+          // Indented past the back button so the subtitle starts under the title.
+          <div
+            className={`mt-1 flex justify-between gap-4 text-small text-muted ${back ? 'pl-12' : ''}`}
+          >
             <p className="truncate">{subtitle}</p>
             {aside && <p className="shrink-0">{aside}</p>}
           </div>

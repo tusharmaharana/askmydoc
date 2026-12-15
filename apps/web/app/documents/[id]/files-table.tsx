@@ -98,6 +98,9 @@ export function FilesTable({
             <th className="px-3 py-2 font-medium">Size</th>
             <th className="px-3 py-2 font-medium">Uploaded</th>
             <th className="px-3 py-2 font-medium">Status</th>
+            <th className="w-12 px-3 py-2">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -120,16 +123,13 @@ export function FilesTable({
               <td className="px-3 py-2">{formatSize(version.sizeBytes)}</td>
               <td className="px-3 py-2">{formatWhen(version.createdAt)}</td>
               <td className="px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <StatusPill version={version} />
-                  <ActionMenu
-                    label={`Actions for ${version.filename}`}
-                    items={menuItems(version)}
-                  />
-                </div>
+                <StatusPill version={version} />
                 {version.status === 'failed' && (
                   <p className="mt-1 text-small text-muted">{failureText(version.error)}</p>
                 )}
+              </td>
+              <td className="px-3 py-2 text-right">
+                <ActionMenu label={`Actions for ${version.filename}`} items={menuItems(version)} />
               </td>
             </tr>
           ))}

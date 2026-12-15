@@ -7,7 +7,7 @@ export const BUTTON = {
   secondary: `${BASE} border border-rule bg-sheet text-ink hover:bg-paper disabled:hover:bg-sheet`,
   danger: `${BASE} bg-danger text-sheet hover:bg-danger-hover disabled:hover:bg-danger`,
   /** Square, for a single glyph such as ✕, ← or ⋯. */
-  icon: `${BASE} w-9 px-0 text-muted hover:bg-paper hover:text-ink`,
+  icon: `${BASE} w-9 px-0 text-muted hover:bg-rule hover:text-ink`,
   /** Square and bordered, so leaving a page reads as a control rather than a stray glyph. */
   back: `${BASE} w-9 border border-rule bg-sheet px-0 text-ink hover:bg-paper`,
 } as const;

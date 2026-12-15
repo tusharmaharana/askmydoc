@@ -100,6 +100,8 @@ describe('Document page', () => {
     expect(back.getAttribute('href')).toBe('/documents');
     expect(back.querySelector('svg')).toBeTruthy();
     expect(back.textContent).not.toContain('←');
+    // On the title row, so it centres on the title like the upload button does.
+    expect(back.parentElement).toBe(screen.getByRole('heading', { level: 1 }).parentElement);
     // The subtitle and the upload hint share one row, so they sit on one line.
     const subtitle = screen.getByText('Answers come from the active file');
     expect(subtitle.parentElement?.contains(screen.getByText(/up to 20 MB/))).toBe(true);
@@ -120,6 +122,7 @@ describe('Document page', () => {
       'Size',
       'Uploaded',
       'Status',
+      'Actions',
     ]);
     const rows = screen.getAllByRole('row').slice(1);
     // The status cell holds a pill beside a taller menu button; middle keeps the row on one line.

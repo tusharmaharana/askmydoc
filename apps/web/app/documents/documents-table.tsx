@@ -94,6 +94,9 @@ export function DocumentsTable({
             <th className="px-3 py-2 font-medium">File</th>
             <th className="px-3 py-2 font-medium">Last updated</th>
             <th className="px-3 py-2 font-medium">Status</th>
+            <th className="w-12 px-3 py-2">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -123,20 +126,20 @@ export function DocumentsTable({
                 <td className="px-3 py-2">{fileText(document)}</td>
                 <td className="px-3 py-2">{formatWhen(document.updatedAt)}</td>
                 <td className="px-3 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
-                    <ActionMenu
-                      label={`Actions for ${document.title}`}
-                      items={[
-                        { label: 'Rename', onSelect: () => setRenaming(document.id) },
-                        {
-                          label: enabled ? 'Disable' : 'Enable',
-                          onSelect: () => void setState(document, enabled ? 'disabled' : 'active'),
-                        },
-                        { label: 'Delete', danger: true, onSelect: () => setDeleting(document) },
-                      ]}
-                    />
-                  </div>
+                  <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <ActionMenu
+                    label={`Actions for ${document.title}`}
+                    items={[
+                      { label: 'Rename', onSelect: () => setRenaming(document.id) },
+                      {
+                        label: enabled ? 'Disable' : 'Enable',
+                        onSelect: () => void setState(document, enabled ? 'disabled' : 'active'),
+                      },
+                      { label: 'Delete', danger: true, onSelect: () => setDeleting(document) },
+                    ]}
+                  />
                 </td>
               </tr>
             );
