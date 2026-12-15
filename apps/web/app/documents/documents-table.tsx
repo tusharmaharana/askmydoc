@@ -98,18 +98,20 @@ export function DocumentsTable({
                 </td>
                 <td className="px-3 py-2">{fileText(document)}</td>
                 <td className="px-3 py-2">{formatWhen(document.updatedAt)}</td>
-                <td className="flex items-center justify-between gap-2 px-3 py-2">
-                  <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
-                  <ActionMenu
-                    label={`Actions for ${document.title}`}
-                    items={[
-                      {
-                        label: enabled ? 'Disable' : 'Enable',
-                        onSelect: () => void setState(document, enabled ? 'disabled' : 'active'),
-                      },
-                      { label: 'Delete', danger: true, onSelect: () => setDeleting(document) },
-                    ]}
-                  />
+                <td className="px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
+                    <ActionMenu
+                      label={`Actions for ${document.title}`}
+                      items={[
+                        {
+                          label: enabled ? 'Disable' : 'Enable',
+                          onSelect: () => void setState(document, enabled ? 'disabled' : 'active'),
+                        },
+                        { label: 'Delete', danger: true, onSelect: () => setDeleting(document) },
+                      ]}
+                    />
+                  </div>
                 </td>
               </tr>
             );

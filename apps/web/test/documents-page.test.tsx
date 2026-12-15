@@ -113,6 +113,10 @@ describe('Documents page', () => {
     await screen.findByRole('link', { name: 'Leave policy' });
 
     expect(within(rowOf('Leave policy')).getByText('Enabled')).toBeTruthy();
+    // A flex <td> stops being a table cell and breaks the row's alignment.
+    const statusCell = within(rowOf('Leave policy')).getAllByRole('cell')[3];
+    expect(statusCell?.className).not.toMatch(/\bflex\b/);
+    expect(statusCell?.firstElementChild?.className).toMatch(/\bflex\b/);
     expect(rowOf('Leave policy').className).not.toContain('text-muted');
     await openMenu('Leave policy');
     const items = screen.getAllByRole('menuitem');
