@@ -19,17 +19,22 @@ export function useDocuments() {
   // and slow replies never overlap.
   const [loads, setLoads] = useState(0);
   const mounted = useRef(true);
+  // A poll and a refresh after an upload can overlap; only the newest request's reply counts.
+  const latest = useRef(0);
 
   const refresh = useCallback(async () => {
+    const request = ++latest.current;
+    const current = () => mounted.current && request === latest.current;
     try {
       const next = await listDocuments();
-      if (!mounted.current) return;
+      if (!current()) return;
       setDocuments(next);
       setFailed(false);
     } catch {
-      if (mounted.current) setFailed(true);
+      if (!current()) return;
+      setFailed(true);
     }
-    if (mounted.current) setLoads((n) => n + 1);
+    setLoads((n) => n + 1);
   }, []);
 
   useEffect(() => {

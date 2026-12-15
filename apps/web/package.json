@@ -10,9 +10,12 @@
   },
   "dependencies": {
     "@askmydoc/shared": "*",
+    "docx-preview": "0.4.1",
     "next": "16.4.6",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react-dom": "19.2.9",
+    "react-markdown": "10.1.0"
   },
   "devDependencies": {
     "@askmydoc/api": "*",

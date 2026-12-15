@@ -1,0 +1,51 @@
+'use client';
+
+import { createDocument } from '../api';
+import { useDocuments } from '../use-documents';
+import { PageLayout, PAGE_BODY } from '../ui/page-layout';
+import { UPLOAD_HINT } from '../upload-rules';
+import { DocumentsTable } from './documents-table';
+import { UploadButton } from './upload-button';
+
+export default function DocumentsPage() {
+  const { documents, failed, refresh } = useDocuments();
+  const empty = documents?.length === 0;
+
+  async function upload(file: File) {
+    await createDocument(file);
+    await refresh();
+  }
+
+  return (
+    <PageLayout
+      title="Documents"
+      subtitle="Only enabled documents are used to answer your questions."
+      actions={!empty && <UploadButton label="Upload" onUpload={upload} />}
+      aside={!empty && UPLOAD_HINT}
+    >
+      <div className={PAGE_BODY}>
+        {failed && (
+          <p role="alert" className="text-small text-danger">
+            Could not load your documents.
+          </p>
+        )}
+        {empty && (
+          <div className="rounded-lg border border-dashed border-rule bg-sheet p-8 text-center">
+            <p className="text-heading">Upload your first document to start asking questions.</p>
+            <p className="mt-1 text-small text-muted">
+              PDF, Word (.docx), text or Markdown, up to 20 MB.
+            </p>
+            <div className="mt-4 flex justify-center">
+              <UploadButton label="Upload" onUpload={upload} />
+            </div>
+          </div>
+        )}
+        {documents && !empty && (
+          <>
+            <DocumentsTable documents={documents} refresh={refresh} />
+          </>
+        )}
+      </div>
+    </PageLayout>
+  );
+}

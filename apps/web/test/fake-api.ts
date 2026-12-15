@@ -1,4 +1,11 @@
-import type { AskResponse, DocumentSummary, ErrorCode, Me } from '@askmydoc/shared';
+import type {
+  AskResponse,
+  DocumentDetail,
+  DocumentSummary,
+  ErrorCode,
+  Me,
+  VersionSummary,
+} from '@askmydoc/shared';
 import { vi } from 'vitest';
 
 export const me: Me = {
@@ -18,6 +25,36 @@ export function doc(title: string, latestStatus: DocumentSummary['latestStatus']
     latestStatus,
     createdAt: '2026-12-13T10:00:00.000Z',
     updatedAt: '2026-12-13T10:00:00.000Z',
+  };
+}
+
+export function version(overrides: Partial<VersionSummary> = {}): VersionSummary {
+  return {
+    id: '33333333-3333-4333-8333-000000000001',
+    versionNo: 1,
+    filename: 'bike-maintenance.txt',
+    mime: 'text/plain',
+    sizeBytes: 42,
+    status: 'ready',
+    error: null,
+    warnings: [],
+    isActive: true,
+    createdAt: '2026-12-13T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export function detail(
+  title: string,
+  versions: VersionSummary[] = [version({ filename: title })],
+  overrides: Partial<DocumentDetail> = {},
+): DocumentDetail {
+  const summary = doc(title, versions[0]?.status ?? null);
+  return {
+    ...summary,
+    activeVersion: versions.find((v) => v.isActive) ?? null,
+    versions,
+    ...overrides,
   };
 }
 

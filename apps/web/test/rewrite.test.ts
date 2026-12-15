@@ -89,12 +89,18 @@ describe('web shell on the api with fakes', () => {
     });
   });
 
-  it('serves the home page that shows the health status', async () => {
-    const res = await fetch(stack!.url);
+  it('serves the app shell, which checks the session in the browser', async () => {
+    const res = await fetch(`${stack!.url}/documents`);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('AskMyDoc');
-    expect(html).toContain('Service status');
+    expect(html).toContain('Loading…');
+  });
+
+  it('redirects / to /documents, keeping the query', async () => {
+    const res = await fetch(`${stack!.url}/?signin=failed`, { redirect: 'manual' });
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('/documents?signin=failed');
   });
 });
 

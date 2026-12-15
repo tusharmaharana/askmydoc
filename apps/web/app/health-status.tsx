@@ -1,42 +1,28 @@
 'use client';
 
-import type { HealthResponse, Reachability } from '@askmydoc/shared';
+import { HealthResponse } from '@askmydoc/shared';
 import { useEffect, useState } from 'react';
 
-type State = { kind: 'loading' } | { kind: 'error' } | { kind: 'ok'; health: HealthResponse };
-
-function Indicator({ label, value }: { label: string; value: Reachability }) {
-  const colour = value === 'up' ? 'bg-emerald-500' : 'bg-rose-500';
-  return (
-    <li className="flex items-center justify-between py-2">
-      <span>{label}</span>
-      <span className="flex items-center gap-2 font-mono text-sm">
-        <span className={`h-2 w-2 rounded-full ${colour}`} aria-hidden />
-        {value}
-      </span>
-    </li>
-  );
+function downParts(health: HealthResponse): string[] {
+  const parts: string[] = [];
+  if (health.db === 'down') parts.push('database');
+  if (health.models === 'down') parts.push(`models (${health.provider})`);
+  return parts;
 }
 
 export function HealthStatus() {
-  const [state, setState] = useState<State>({ kind: 'loading' });
+  const [down, setDown] = useState<string[]>([]);
 
   useEffect(() => {
     fetch('/api/health')
-      .then((res) => (res.ok ? (res.json() as Promise<HealthResponse>) : Promise.reject()))
-      .then((health) => setState({ kind: 'ok', health }))
-      .catch(() => setState({ kind: 'error' }));
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('health check failed'))))
+      .then((body: unknown) => {
+        const parsed = HealthResponse.safeParse(body);
+        setDown(parsed.success ? downParts(parsed.data) : ['the API']);
+      })
+      .catch(() => setDown(['the API']));
   }, []);
 
-  if (state.kind === 'loading') return <p className="mt-3 text-slate-500">Checking…</p>;
-  if (state.kind === 'error') {
-    return <p className="mt-3 text-rose-600">The API is not reachable. Is it running?</p>;
-  }
-  const { health } = state;
-  return (
-    <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white px-4">
-      <Indicator label="Database" value={health.db} />
-      <Indicator label={`Models (${health.provider})`} value={health.models} />
-    </ul>
-  );
+  if (down.length === 0) return null;
+  return <p className="text-small text-nav-muted">Not reachable: {down.join(', ')}.</p>;
 }
