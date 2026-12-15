@@ -1,27 +1,28 @@
 @import 'tailwindcss';
 
 @theme {
-  /* The whole palette; a test rejects opacity tweaks, filters and raw hex outside this block. */
-  /* Surfaces */
+  /* The whole palette: eight picked colours, and shades mixed from them so a change to a picked
+     colour carries through. A test rejects any other colour in apps/web/app. */
   --color-paper: #edf0f3;
   --color-sheet: #fbfcfd;
-  --color-scrim: #1b2a4166;
-  /* Text and lines */
   --color-ink: #1b2a41;
-  --color-ink-hover: #2e4060;
   --color-muted: #5d6b7e;
   --color-rule: #d3d9e1;
-  /* Sidebar (ink background) */
-  --color-nav-rule: #3a4a63;
-  --color-nav-hover: #26364f;
-  --color-nav-current: #34455f;
-  --color-nav-muted: #c3cbd6;
-  /* Meaning */
   --color-marker: #efe45a;
-  --color-marker-hover: #e0d43c;
   --color-refuse: #8a5a44;
   --color-danger: #b42318;
-  --color-danger-hover: #93190f;
+
+  /* Hover shades */
+  --color-ink-hover: color-mix(in srgb, var(--color-ink) 85%, var(--color-sheet));
+  --color-marker-hover: color-mix(in srgb, var(--color-marker) 88%, var(--color-ink));
+  --color-danger-hover: color-mix(in srgb, var(--color-danger) 82%, var(--color-ink));
+  /* Sidebar, on the ink background */
+  --color-nav-hover: color-mix(in srgb, var(--color-ink) 92%, var(--color-sheet));
+  --color-nav-current: color-mix(in srgb, var(--color-ink) 84%, var(--color-sheet));
+  --color-nav-rule: color-mix(in srgb, var(--color-ink) 80%, var(--color-sheet));
+  --color-nav-muted: color-mix(in srgb, var(--color-sheet) 78%, var(--color-ink));
+  /* Dialog backdrop */
+  --color-scrim: color-mix(in srgb, var(--color-ink) 40%, transparent);
 
   /* The only text sizes the app uses (a test rejects raw Tailwind sizes). logo is the AskMyDoc
      wordmark only; everything else picks one of the four below. */

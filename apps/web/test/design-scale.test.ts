@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUTTON } from '../app/ui/button';
+import { CLICKABLE_ROW } from '../app/ui/clickable-row';
 
 const APP = join(__dirname, '../app');
 
@@ -36,9 +37,29 @@ describe('design scale', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('picks exactly eight colours; every other palette shade is mixed from them', () => {
+    const css = readFileSync(join(APP, 'globals.css'), 'utf8');
+    const tokens = [...css.matchAll(/--color-([a-z-]+):\s*([^;]+);/g)].map(([, name, value]) => ({
+      name,
+      value: value!.trim(),
+    }));
+    const picked = tokens.filter((t) => t.value.startsWith('#')).map((t) => t.name);
+    expect(picked.sort()).toEqual(
+      ['danger', 'ink', 'marker', 'muted', 'paper', 'refuse', 'rule', 'sheet'].sort(),
+    );
+    for (const shade of tokens.filter((t) => !t.value.startsWith('#'))) {
+      expect(shade.value, shade.name).toMatch(/^color-mix\(in srgb, var\(--color-[a-z]+\)/);
+    }
+  });
+
   it('keeps the icon button hover visible on a hovered table row (rows hover to paper)', () => {
     expect(BUTTON.icon).not.toMatch(/hover:bg-paper\b/);
     expect(BUTTON.icon).toMatch(/hover:bg-/);
+  });
+
+  it('does not highlight a row while the pointer is on its menu', () => {
+    expect(CLICKABLE_ROW).not.toMatch(/(^| )hover:bg-/);
+    expect(CLICKABLE_ROW).toContain(':not(:has([aria-haspopup]:hover))');
   });
 
   it('gives every button variant the same height and text size', () => {
