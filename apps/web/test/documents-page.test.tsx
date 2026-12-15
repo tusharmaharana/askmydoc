@@ -192,6 +192,7 @@ describe('Documents page', () => {
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header')!;
     expect(header.className).toContain('justify-between');
     expect(header.className).not.toMatch(/max-w-/);
+    expect(within(header).getByText('PDF, Word, text or Markdown · up to 20 MB')).toBeTruthy();
     expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();
   });
 

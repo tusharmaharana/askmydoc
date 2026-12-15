@@ -4,6 +4,7 @@ import { use } from 'react';
 import { addVersion } from '../../api';
 import { useDocument } from '../../use-document';
 import { PageLayout } from '../../ui/page-layout';
+import { UPLOAD_HINT } from '../../upload-rules';
 import { useViewer } from '../../viewer/viewer-context';
 import { UploadButton } from '../upload-button';
 import { FilesTable } from './files-table';
@@ -33,7 +34,14 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       title={document?.title ?? ''}
       subtitle={document ? 'Answers come from the active file' : undefined}
       back={BACK}
-      actions={document && <UploadButton label="Upload new version" onUpload={upload} />}
+      actions={
+        document && (
+          <>
+            <UploadButton label="Upload new version" onUpload={upload} />
+            <p className="text-xs text-muted">{UPLOAD_HINT}</p>
+          </>
+        )
+      }
     >
       <div className="px-8 py-6">
         {failed && (

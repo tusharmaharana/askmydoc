@@ -35,7 +35,7 @@ export function PageHeader({ title, subtitle, back, actions }: HeaderProps) {
           {subtitle && <p className="mt-1 truncate text-sm text-muted">{subtitle}</p>}
         </div>
       </div>
-      {actions}
+      {actions && <div className="flex shrink-0 flex-col items-end gap-1">{actions}</div>}
     </header>
   );
 }

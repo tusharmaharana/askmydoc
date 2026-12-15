@@ -82,7 +82,7 @@ export function ConfirmDialog({
               type="button"
               disabled={pending}
               onClick={() => void confirm()}
-              className="rounded-md bg-danger px-3 py-1.5 text-sm text-sheet disabled:opacity-60"
+              className="rounded-md bg-danger px-3 py-1.5 text-sm text-sheet hover:brightness-110 disabled:opacity-60"
             >
               {confirmLabel}
             </button>

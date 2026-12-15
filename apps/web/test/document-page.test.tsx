@@ -96,6 +96,7 @@ describe('Document page', () => {
     );
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+    expect(screen.getByText('PDF, Word, text or Markdown · up to 20 MB')).toBeTruthy();
     expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();
   });
 

@@ -17,6 +17,13 @@
   --font-serif: var(--font-reading), ui-serif, Georgia, serif;
 }
 
+/* Tailwind's reset gives buttons the default arrow; anything clickable shows a pointer. */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+summary {
+  cursor: pointer;
+}
+
 /* Offset ink rings show against sheet and paper, and around ink buttons sitting on them. */
 :focus-visible {
   outline: 2px solid var(--color-ink);

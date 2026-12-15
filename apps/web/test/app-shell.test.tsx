@@ -95,6 +95,14 @@ describe('AppShell signed out', () => {
 });
 
 describe('AppShell signed in', () => {
+  it('shows Sign out as a full-width red button', async () => {
+    signedIn();
+    render(<AppShell>page</AppShell>);
+    const signOut = await screen.findByRole('button', { name: 'Sign out' });
+    expect(signOut.className).toContain('w-full');
+    expect(signOut.className).toContain('bg-danger');
+  });
+
   it('gives the logo bar and the page header one height, so their lines meet', async () => {
     signedIn();
     render(
@@ -108,6 +116,7 @@ describe('AppShell signed in', () => {
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header');
     expect(logo?.className).toContain(HEADER_BAR);
     expect(logo?.className).toContain('border-b');
+    expect(screen.getByText('AskMyDoc').className).toContain('text-2xl');
     expect(header?.className).toContain(HEADER_BAR);
     expect(screen.getByText('Your files.')).toBeTruthy();
   });

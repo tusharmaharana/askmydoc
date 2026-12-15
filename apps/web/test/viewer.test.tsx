@@ -7,7 +7,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../app/app-shell';
 import AskPage from '../app/ask/page';
 import DocumentPage from '../app/documents/[id]/page';
-import DocumentsPage from '../app/documents/page';
 import { formatWhen } from '../app/format';
 import { HEADER_BAR } from '../app/ui/page-layout';
 import { polyfillDialog } from './dialog';
@@ -165,19 +164,6 @@ describe('Viewer', () => {
     await within(await viewer()).findByText(/Chain care\./);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('complementary', { name: 'Viewer' })).toBeNull();
-  });
-
-  it('stays open after navigating to Documents', async () => {
-    signedIn({});
-    const view = await citeFromAsk();
-    await within(await viewer()).findByText(/Chain care\./);
-    view.rerender(
-      <AppShell>
-        <DocumentsPage />
-      </AppShell>,
-    );
-    await screen.findByRole('heading', { name: 'Documents' });
-    expect(within(await viewer()).getByText(/Chain care\./)).toBeTruthy();
   });
 
   it('opens a file row from the top with no mark', async () => {

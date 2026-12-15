@@ -3,6 +3,7 @@
 import { createDocument } from '../api';
 import { useDocuments } from '../use-documents';
 import { PageLayout } from '../ui/page-layout';
+import { UPLOAD_HINT } from '../upload-rules';
 import { DocumentsTable } from './documents-table';
 import { UploadButton } from './upload-button';
 
@@ -19,7 +20,14 @@ export default function DocumentsPage() {
     <PageLayout
       title="Documents"
       subtitle="Only enabled documents are used to answer your questions."
-      actions={!empty && <UploadButton label="Upload document" onUpload={upload} />}
+      actions={
+        !empty && (
+          <>
+            <UploadButton label="Upload document" onUpload={upload} />
+            <p className="text-xs text-muted">{UPLOAD_HINT}</p>
+          </>
+        )
+      }
     >
       <div className="px-8 py-6">
         {failed && (

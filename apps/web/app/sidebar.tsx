@@ -34,7 +34,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
   return (
     <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 pb-5 text-sheet">
       <div className={`${HEADER_BAR} -mx-3 border-b border-sheet/20 px-6`}>
-        <p className="font-serif text-xl font-semibold">AskMyDoc</p>
+        <p className="font-serif text-2xl font-semibold">AskMyDoc</p>
       </div>
       <ul className="mt-4 space-y-1">
         {LINKS.map(({ href, label }) => {
@@ -66,7 +66,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
         </div>
         <button
           type="button"
-          className="rounded-md border border-sheet/30 px-2 py-1 hover:bg-sheet/10"
+          className="w-full rounded-md bg-danger px-2 py-1.5 font-medium text-sheet hover:brightness-110"
           onClick={() => void handleSignOut()}
         >
           Sign out

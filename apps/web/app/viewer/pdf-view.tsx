@@ -17,7 +17,8 @@ if (typeof Worker !== 'undefined' && !GlobalWorkerOptions.workerPort) {
 // file can run or navigate. pdf.js 6 has no eval path left to switch off.
 const UNTRUSTED = { enableXfa: false } as const;
 
-const BUTTON = 'rounded-md border border-rule px-3 py-1 text-sm disabled:opacity-40';
+const BUTTON =
+  'rounded-md border border-rule px-3 py-1 text-sm hover:bg-paper disabled:opacity-40 disabled:hover:bg-transparent';
 
 function pageText(content: TextContent): string {
   return content.items

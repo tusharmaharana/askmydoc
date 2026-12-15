@@ -75,7 +75,7 @@ export default function AskPage() {
           onChange={(e) => setQuestion(e.target.value)}
         />
         <button
-          className="rounded-md bg-ink px-4 py-2 text-sheet disabled:opacity-60"
+          className="rounded-md bg-ink px-4 py-2 text-sheet hover:bg-ink/85 disabled:opacity-60 disabled:hover:bg-ink"
           disabled={busy || !question.trim()}
         >
           Ask

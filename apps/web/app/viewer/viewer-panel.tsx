@@ -103,7 +103,7 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
         <button
           type="button"
           aria-label="Close viewer"
-          className="rounded-md px-2 py-1 text-muted hover:text-ink"
+          className="rounded-md px-2 py-1 text-muted hover:bg-paper hover:text-ink"
           onClick={onClose}
         >
           ✕

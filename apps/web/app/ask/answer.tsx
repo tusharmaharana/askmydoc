@@ -28,7 +28,7 @@ export function Answer({ reply, onCite }: { reply: AskResponse; onCite(c: Citati
             key={`${c.versionId}-${c.page}-${i}`}
             type="button"
             aria-label={`Source ${i + 1}: ${sourceName(c)}`}
-            className="ml-1 rounded-sm bg-marker px-1 align-super font-sans text-xs font-semibold text-ink"
+            className="ml-1 rounded-sm bg-marker px-1 align-super font-sans text-xs font-semibold text-ink hover:brightness-90"
             onClick={() => onCite(c)}
           >
             {i + 1}

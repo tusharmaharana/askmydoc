@@ -33,7 +33,7 @@ Success: a first-time user can sign in, upload a PDF/DOCX/TXT/MD file, watch it 
 - Left sidebar: **Documents**, **Ask**, **What's coming**; at the bottom, the signed-in user (avatar if any, login) and **Sign out**.
 - Routes (App Router, all under one client layout holding the sidebar): `/` redirects to `/documents`; `/documents`; `/documents/[id]`; `/ask`; `/coming`.
 - Signed out: no sidebar; a centred page with the app name, one line on what it does, and **Sign in with GitHub** (`/api/auth/github`). `?signin=failed` shows the existing failure message.
-- **Viewer**: a right-hand panel taking half the content width, opened by a citation or a file row; closable (✕). It is part of the layout, so it stays open across tab switches until closed.
+- **Viewer**: a right-hand panel taking half the content width, opened by a citation or a file row; closable (✕). It closes on ✕, on sign-out and whenever the page changes (e.g. switching between Documents and Ask), so it never shows a file unrelated to the page.
 - On narrow screens (< 1024px) the viewer covers the page as an overlay with the same ✕.
 - The existing service-status block (`health-status.tsx`) moves to the sidebar foot as a small line, shown only when something is down (builder's call on exact wording).
 

@@ -51,7 +51,7 @@ export function UploadButton({
         type="button"
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
-        className="rounded-md bg-ink px-3 py-1.5 text-sm text-sheet disabled:opacity-60"
+        className="rounded-md bg-ink px-3 py-1.5 text-sm text-sheet hover:bg-ink/85 disabled:opacity-60 disabled:hover:bg-ink"
       >
         {uploading ? 'Uploading…' : label}
       </button>
