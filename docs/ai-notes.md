@@ -73,3 +73,7 @@ While replacing the home-page smoke test in `apps/web/test/rewrite.test.ts`, a s
 ## Committed past a failing full check (#169)
 
 The Task 3 implementer chained `npm test; npm run typecheck; npm run lint` with `;` instead of `&&`, so the commit went in while two tests outside `apps/web` were failing (the Docker Postgres clock had drifted ten minutes, expiring sessions early). The implementer's report disclosed it; the controller confirmed the clock had resynced and re-ran the full check green on the same commit. Implementers are now told to gate commits on `npm test && npm run typecheck && npm run lint`.
+
+## Viewer quote matching tested with a quote form the API never sends (#173)
+
+The plan's hyphenation test matched the quote `example` against `exam-\nple`, and the first `findQuote` dropped only a hyphen followed by a line break. But `citations.ts` stores the quote with whitespace collapsed, so a real citation arrives as `exam- ple`. The API also accepts evidence under `normaliseForMatch` (default-ignorables stripped, NFKC, dashes folded, lowercase), which the viewer ignored, so real quotes went unmarked. `normalize` also built its string with `+=` and `endsWith`, which hung on a 1 MB file. Caught by the task review, which read `citations.ts`. Fixed by making `mark-quote.ts` mirror `normaliseForMatch` per character while keeping the offset map, dropping a `-` followed by any whitespace run, and building the result in one linear pass. Its tests now use API-shaped quotes (`exam- ple`, case, em dash, soft hyphen) plus a 1 MB timing test.

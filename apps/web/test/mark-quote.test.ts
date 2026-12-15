@@ -27,6 +27,38 @@ describe('findQuote', () => {
     expect(slice('For exam-\nple, this one.', 'example, this')).toBe('exam-\nple, this');
   });
 
+  // Quotes below are in the form the API sends: citations.ts collapses whitespace in the stored quote.
+  it('matches a quote whose line-break hyphen arrived as "- "', () => {
+    expect(slice('For exam-\nple, this one.', 'exam- ple, this')).toBe('exam-\nple, this');
+  });
+
+  it('ignores case', () => {
+    expect(slice('STAFF get 25 Days of leave.', 'staff get 25 days')).toBe('STAFF get 25 Days');
+  });
+
+  it('treats dash variants as a hyphen', () => {
+    expect(slice('Pages 10—12 apply.', 'pages 10-12')).toBe('Pages 10—12');
+  });
+
+  it('ignores a soft hyphen inside a word', () => {
+    expect(slice('The main\u00adtenance plan.', 'maintenance plan')).toBe('main\u00adtenance plan');
+  });
+
+  it('matches a decomposed accent against a precomposed one', () => {
+    expect(slice('Cafe\u0301 rules apply.', 'café rules')).toBe('Cafe\u0301 rules');
+  });
+
+  it('keeps offsets right after a character outside the BMP', () => {
+    expect(slice('Bikes 🚲 need oil weekly.', 'need oil')).toBe('need oil');
+  });
+
+  it('returns null quickly for a 1 MB text with no match', () => {
+    const text = 'Lorem ipsum dolor sit amet, ﬁnal exam-\nple. '.repeat(25_000);
+    const started = performance.now();
+    expect(findQuote(text, 'this sentence is not in the text')).toBeNull();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('treats curly and straight quotes alike', () => {
     expect(slice('He said “it’s fine” today.', '"it\'s fine"')).toBe('“it’s fine”');
   });

@@ -1,55 +1,82 @@
-const LIGATURES: Record<string, string> = {
-  ﬀ: 'ff',
-  ﬁ: 'fi',
-  ﬂ: 'fl',
-  ﬃ: 'ffi',
-  ﬄ: 'ffl',
-};
-const QUOTES: Record<string, string> = {
-  '‘': "'",
-  '’': "'",
-  '‚': "'",
-  '‛': "'",
-  '“': '"',
-  '”': '"',
-  '„': '"',
-  '‟': '"',
-};
-// A hyphen that ends a line is a word broken by layout ("exam-\nple"), not a real hyphen.
-const LINE_BREAK_HYPHEN = /-[ \t]*\r?\n\s*/y;
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+const MARK = /\p{M}/u;
+const SPACE = /\s/;
+
+// Mirrors normaliseForMatch in packages/core/src/retrieval/citations.ts, which decides what
+// counts as evidence, so every quote the API accepts is found again in the file.
+function fold(cluster: string): string {
+  return cluster
+    .normalize('NFKC')
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[‐‑‒–—―−]/g, '-')
+    .toLowerCase();
+}
 
 type Normalized = { text: string; starts: number[]; ends: number[] };
 
 // Keeps, for every normalized character, the original range it came from, so a match in the
-// normalized text maps back to exact offsets in the original.
+// normalized text maps back to exact offsets in the original. Built in one linear pass:
+// files can be megabytes long.
 function normalize(original: string): Normalized {
-  const out: Normalized = { text: '', starts: [], ends: [] };
-  const emit = (s: string, start: number, end: number) => {
-    for (const ch of s) {
-      out.text += ch;
-      out.starts.push(start);
-      out.ends.push(end);
-    }
+  const chars: string[] = [];
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let lastWasSpace = false;
+  const skippable = (at: number) => {
+    const ch = original.charAt(at);
+    return SPACE.test(ch) || IGNORABLE.test(ch);
   };
+  const skipSpaces = (from: number) => {
+    let at = from;
+    while (at < original.length && skippable(at)) at += 1;
+    return at;
+  };
+
   let i = 0;
   while (i < original.length) {
-    LINE_BREAK_HYPHEN.lastIndex = i;
-    if (LINE_BREAK_HYPHEN.test(original)) {
-      i = LINE_BREAK_HYPHEN.lastIndex;
-      continue;
-    }
     const ch = original.charAt(i);
-    if (/\s/.test(ch)) {
-      let end = i + 1;
-      while (end < original.length && /\s/.test(original.charAt(end))) end += 1;
-      if (!out.text.endsWith(' ')) emit(' ', i, end);
+    if (SPACE.test(ch)) {
+      const end = skipSpaces(i + 1);
+      if (!lastWasSpace) {
+        chars.push(' ');
+        starts.push(i);
+        ends.push(end);
+        lastWasSpace = true;
+      }
       i = end;
       continue;
     }
-    emit(LIGATURES[ch] ?? QUOTES[ch] ?? ch, i, i + 1);
-    i += 1;
+    const code = original.codePointAt(i) ?? 0;
+    let end = i + (code > 0xffff ? 2 : 1);
+    if (code >= 0x80 && IGNORABLE.test(original.slice(i, end))) {
+      i = end;
+      continue;
+    }
+    // Base character plus its combining marks, so a decomposed accent composes under NFKC.
+    while (end < original.length && MARK.test(original.charAt(end))) end += 1;
+    const plainAscii = code < 0x80 && end === i + 1;
+    const folded = plainAscii ? ch.toLowerCase() : fold(original.slice(i, end));
+    // A hyphen before whitespace is a word broken across lines ("exam-\nple"); the API's stored
+    // quote collapses that to "exam- ple", so both forms are dropped on both sides.
+    if (folded === '-') {
+      let next = end;
+      while (next < original.length && IGNORABLE.test(original.charAt(next))) next += 1;
+      if (next < original.length && SPACE.test(original.charAt(next))) {
+        i = skipSpaces(next);
+        continue;
+      }
+    }
+    // Per UTF-16 unit, not per code point, so indexes into the joined text line up with the maps.
+    for (let unit = 0; unit < folded.length; unit += 1) {
+      chars.push(folded.charAt(unit));
+      starts.push(i);
+      ends.push(end);
+    }
+    lastWasSpace = false;
+    i = end;
   }
-  return out;
+  return { text: chars.join(''), starts, ends };
 }
 
 /** Finds `quote` in `text` despite layout differences; offsets index into the original `text`. */
