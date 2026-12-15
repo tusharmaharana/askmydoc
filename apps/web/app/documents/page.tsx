@@ -17,12 +17,9 @@ export default function DocumentsPage() {
 
   return (
     <PageLayout
-      header={
-        <div className="flex items-start justify-between gap-4">
-          <h1 className="font-serif text-2xl font-semibold">Documents</h1>
-          {!empty && <UploadButton label="Upload document" onUpload={upload} />}
-        </div>
-      }
+      title="Documents"
+      subtitle="Only enabled documents are used to answer your questions."
+      actions={!empty && <UploadButton label="Upload document" onUpload={upload} />}
     >
       <div className="px-8 py-6">
         {failed && (
@@ -45,9 +42,6 @@ export default function DocumentsPage() {
         )}
         {documents && !empty && (
           <>
-            <p className="text-sm text-muted">
-              Only enabled documents are used to answer your questions.
-            </p>
             <DocumentsTable documents={documents} refresh={refresh} />
           </>
         )}

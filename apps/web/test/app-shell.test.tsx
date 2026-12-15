@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listDocuments } from '../app/api';
 import { AppShell } from '../app/app-shell';
+import { HEADER_BAR, PageLayout } from '../app/ui/page-layout';
 import { useSession } from '../app/session';
 import { apiError, json, me, stubApi } from './fake-api';
 
@@ -94,6 +95,23 @@ describe('AppShell signed out', () => {
 });
 
 describe('AppShell signed in', () => {
+  it('gives the logo bar and the page header one height, so their lines meet', async () => {
+    signedIn();
+    render(
+      <AppShell>
+        <PageLayout title="Documents" subtitle="Your files.">
+          body
+        </PageLayout>
+      </AppShell>,
+    );
+    const logo = (await screen.findByText('AskMyDoc')).closest('div');
+    const header = screen.getByRole('heading', { name: 'Documents' }).closest('header');
+    expect(logo?.className).toContain(HEADER_BAR);
+    expect(logo?.className).toContain('border-b');
+    expect(header?.className).toContain(HEADER_BAR);
+    expect(screen.getByText('Your files.')).toBeTruthy();
+  });
+
   it('shows the sidebar links, the login and the page', async () => {
     signedIn();
     render(<AppShell>page</AppShell>);

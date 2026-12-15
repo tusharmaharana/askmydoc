@@ -9,6 +9,7 @@ import AskPage from '../app/ask/page';
 import DocumentPage from '../app/documents/[id]/page';
 import DocumentsPage from '../app/documents/page';
 import { formatWhen } from '../app/format';
+import { HEADER_BAR } from '../app/ui/page-layout';
 import { polyfillDialog } from './dialog';
 import { apiError, detail, json, me, stubApi, version } from './fake-api';
 
@@ -145,6 +146,13 @@ describe('Viewer', () => {
     signedIn({ [`GET ${FILE_PATH}`]: () => apiError(404, 'not_found') });
     await citeFromAsk();
     expect(await within(await viewer()).findByText('This file has been deleted.')).toBeTruthy();
+  });
+
+  it('gives its header the height of the page header, so their lines meet', async () => {
+    signedIn({});
+    await citeFromAsk();
+    const close = within(await viewer()).getByRole('button', { name: 'Close viewer' });
+    expect(close.closest('header')?.className).toContain(HEADER_BAR);
   });
 
   it('closes with the ✕ button and with Esc', async () => {

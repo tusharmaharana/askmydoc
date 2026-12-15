@@ -189,7 +189,7 @@ describe('Documents page', () => {
     stubApi({ 'GET /api/documents': () => json([row('Leave policy')]) });
     render(<DocumentsPage />);
     await screen.findByRole('link', { name: 'Leave policy' });
-    const header = screen.getByRole('heading', { name: 'Documents' }).parentElement!;
+    const header = screen.getByRole('heading', { name: 'Documents' }).closest('header')!;
     expect(header.className).toContain('justify-between');
     expect(header.className).not.toMatch(/max-w-/);
     expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();

@@ -5,16 +5,7 @@ const GROUPS = ['Soon', 'Later'] as const;
 
 export default function ComingPage() {
   return (
-    <PageLayout
-      header={
-        <>
-          <h1 className="font-serif text-2xl font-semibold">What's coming</h1>
-          <p className="mt-1 text-sm text-muted">
-            Features we're planning. Nothing here works yet.
-          </p>
-        </>
-      }
-    >
+    <PageLayout title="What's coming" subtitle="Features we're planning. Nothing here works yet.">
       <div className="max-w-3xl space-y-8 px-8 py-6">
         {GROUPS.map((group) => (
           <section key={group} aria-labelledby={`coming-${group}`}>

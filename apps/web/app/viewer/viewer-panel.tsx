@@ -5,6 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ApiRequestError, fetchVersionFile, getDocument } from '../api';
 import { formatWhen } from '../format';
+import { HEADER_BAR } from '../ui/page-layout';
 import { useViewer, type ViewerTarget } from './viewer-context';
 
 /**
@@ -80,7 +81,7 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
 
   return (
     <>
-      <header className="flex items-start justify-between gap-4 border-b border-rule px-6 py-4">
+      <header className={`${HEADER_BAR} justify-between gap-4 border-b border-rule px-6`}>
         <div className="min-w-0">
           {loaded.kind === 'found' && (
             <>

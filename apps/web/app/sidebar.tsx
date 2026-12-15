@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { errorText } from './api';
 import { HealthStatus } from './health-status';
 import { useSession } from './session';
+import { HEADER_BAR } from './ui/page-layout';
 
 const LINKS = [
   { href: '/documents', label: 'Documents' },
@@ -31,9 +32,11 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
   }
 
   return (
-    <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 py-5 text-sheet">
-      <p className="px-3 font-serif text-xl font-semibold">AskMyDoc</p>
-      <ul className="mt-6 space-y-1">
+    <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 pb-5 text-sheet">
+      <div className={`${HEADER_BAR} -mx-3 border-b border-sheet/20 px-6`}>
+        <p className="font-serif text-xl font-semibold">AskMyDoc</p>
+      </div>
+      <ul className="mt-4 space-y-1">
         {LINKS.map(({ href, label }) => {
           const current = isCurrent(pathname, href);
           return (

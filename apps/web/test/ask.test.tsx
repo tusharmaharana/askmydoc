@@ -3,6 +3,7 @@ import type { AskResponse, Citation } from '@askmydoc/shared';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HEADER_BAR } from '../app/ui/page-layout';
 import { AppShell } from '../app/app-shell';
 import { Answer } from '../app/ask/answer';
 import { useConversation } from '../app/ask/conversation';
@@ -74,6 +75,14 @@ describe('Ask page', () => {
     await ask('How often do I oil the chain?');
     expect(form()?.closest('[data-composer]')?.getAttribute('data-composer')).toBe('docked');
     expect(screen.getByRole('list', { name: 'Conversation' })).toBeTruthy();
+  });
+
+  it('has a subheading and a header the height of the viewer header', async () => {
+    signedIn(() => json(answer));
+    askPage();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Ask' });
+    expect(heading.closest('header')?.className).toContain(HEADER_BAR);
+    expect(screen.getByText('Answers come only from your enabled documents.')).toBeTruthy();
   });
 
   it('shows the question as a right-aligned bubble and Thinking… while it is answered', async () => {

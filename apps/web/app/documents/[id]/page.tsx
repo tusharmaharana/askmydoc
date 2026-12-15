@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { use } from 'react';
 import { addVersion } from '../../api';
 import { useDocument } from '../../use-document';
@@ -8,6 +7,8 @@ import { PageLayout } from '../../ui/page-layout';
 import { useViewer } from '../../viewer/viewer-context';
 import { UploadButton } from '../upload-button';
 import { FilesTable } from './files-table';
+
+const BACK = { href: '/documents', label: 'Back to documents' };
 
 export default function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -21,7 +22,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
 
   if (missing) {
     return (
-      <PageLayout header={<Heading>This document doesn&apos;t exist</Heading>}>
+      <PageLayout title="This document doesn't exist" back={BACK}>
         <div className="px-8 py-6 text-sm text-muted">It may have been deleted.</div>
       </PageLayout>
     );
@@ -29,12 +30,10 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
 
   return (
     <PageLayout
-      header={
-        <div className="flex items-center justify-between gap-4">
-          <Heading>{document?.title ?? ''}</Heading>
-          {document && <UploadButton label="Upload new version" onUpload={upload} />}
-        </div>
-      }
+      title={document?.title ?? ''}
+      subtitle={document ? 'Answers come from the active file' : undefined}
+      back={BACK}
+      actions={document && <UploadButton label="Upload new version" onUpload={upload} />}
     >
       <div className="px-8 py-6">
         {failed && (
@@ -44,7 +43,6 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         )}
         {document && (
           <>
-            <p className="text-sm text-muted">Answers come from the active file</p>
             <FilesTable
               documentId={id}
               versions={document.versions}
@@ -55,21 +53,5 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         )}
       </div>
     </PageLayout>
-  );
-}
-
-function Heading({ children }: { children: string }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Link
-        href="/documents"
-        aria-label="Back to documents"
-        title="Back to documents"
-        className="rounded-md px-2 py-1 text-xl text-muted hover:bg-sheet hover:text-ink"
-      >
-        <span aria-hidden="true">←</span>
-      </Link>
-      <h1 className="truncate font-serif text-2xl font-semibold">{children}</h1>
-    </div>
   );
 }

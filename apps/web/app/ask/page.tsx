@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Answer } from './answer';
+import { PageHeader } from '../ui/page-layout';
 import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
 
@@ -88,9 +89,7 @@ export default function AskPage() {
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="shrink-0 border-b border-rule px-8 py-5">
-        <h1 className="font-serif text-2xl font-semibold">Ask</h1>
-      </header>
+      <PageHeader title="Ask" subtitle="Answers come only from your enabled documents." />
       {turns.length === 0 ? (
         <div data-composer="centred" className="flex min-h-0 flex-1 items-center px-8">
           <div className="mx-auto w-full max-w-3xl">{composer}</div>
