@@ -35,6 +35,13 @@ export default function AskPage() {
   const [question, setQuestion] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const wasBusy = useRef(busy);
+  const messages = useRef<HTMLDivElement>(null);
+
+  // Keeps the newest question and its answer in view as the conversation grows.
+  useEffect(() => {
+    const list = messages.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [turns]);
 
   // The input is disabled while a question is answered, which drops focus; it is given back
   // so the next question can be typed straight away.
@@ -51,15 +58,9 @@ export default function AskPage() {
     setQuestion('');
   }
 
-  return (
-    <section className="max-w-3xl">
-      <h1 className="font-serif text-2xl font-semibold">Ask</h1>
-      <ol className="mt-6 space-y-8">
-        {turns.map((turn) => (
-          <TurnView key={turn.id} turn={turn} />
-        ))}
-      </ol>
-      <form className="mt-8 flex items-center gap-3" onSubmit={handleAsk}>
+  const composer = (
+    <>
+      <form className="flex items-center gap-3" onSubmit={handleAsk}>
         <label htmlFor="question" className="sr-only">
           Ask a question
         </label>
@@ -82,6 +83,32 @@ export default function AskPage() {
       <p className="mt-2 text-sm text-muted">
         Each question is answered on its own. This conversation clears when you reload.
       </p>
+    </>
+  );
+
+  return (
+    <section className="flex h-full min-h-0 flex-col">
+      <header className="shrink-0 border-b border-rule px-8 py-5">
+        <h1 className="font-serif text-2xl font-semibold">Ask</h1>
+      </header>
+      {turns.length === 0 ? (
+        <div data-composer="centred" className="flex min-h-0 flex-1 items-center px-8">
+          <div className="mx-auto w-full max-w-3xl">{composer}</div>
+        </div>
+      ) : (
+        <>
+          <div ref={messages} className="min-h-0 flex-1 overflow-auto px-8 py-6">
+            <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8">
+              {turns.map((turn) => (
+                <TurnView key={turn.id} turn={turn} />
+              ))}
+            </ol>
+          </div>
+          <div data-composer="docked" className="shrink-0 border-t border-rule px-8 py-4">
+            <div className="mx-auto max-w-3xl">{composer}</div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

@@ -65,6 +65,17 @@ function askPage() {
 }
 
 describe('Ask page', () => {
+  it('centres the input until the first question, then docks it below the messages', async () => {
+    signedIn(() => json(answer));
+    askPage();
+    const form = () => screen.getByRole('textbox', { name: 'Ask a question' }).closest('form');
+    await screen.findByRole('textbox', { name: 'Ask a question' });
+    expect(form()?.closest('[data-composer]')?.getAttribute('data-composer')).toBe('centred');
+    await ask('How often do I oil the chain?');
+    expect(form()?.closest('[data-composer]')?.getAttribute('data-composer')).toBe('docked');
+    expect(screen.getByRole('list', { name: 'Conversation' })).toBeTruthy();
+  });
+
   it('shows the question as a right-aligned bubble and Thinking… while it is answered', async () => {
     const reply = deferred();
     signedIn(() => reply.promise);

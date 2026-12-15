@@ -10,9 +10,9 @@ import { ViewerPanel } from './viewer/viewer-panel';
 function SignedInShell({ children }: { children: ReactNode }) {
   const { busy } = useConversation();
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-screen overflow-hidden">
       <Sidebar askBusy={busy} />
-      <main className="min-w-0 flex-1 px-8 py-6">{children}</main>
+      <main className="h-full min-w-0 flex-1">{children}</main>
       <ViewerPanel />
     </div>
   );

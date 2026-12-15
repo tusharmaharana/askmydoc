@@ -87,6 +87,16 @@ async function openMenu(filename: string) {
 }
 
 describe('Document page', () => {
+  it('shows a breadcrumb back to Documents', async () => {
+    stubApi({ [`GET ${PATH}`]: () => json(leave()) });
+    await renderPage();
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).getByRole('link', { name: 'Documents' }).getAttribute('href')).toBe(
+      '/documents',
+    );
+    expect(within(crumbs).getByText('Leave policy').getAttribute('aria-current')).toBe('page');
+  });
+
   it('shows the title, the active-file line and each file in API order', async () => {
     stubApi({ [`GET ${PATH}`]: () => json(leave([active, older, processing, failed])) });
     await renderPage();
