@@ -7,7 +7,7 @@ import { deleteDocument, errorText, updateDocument } from '../api';
 import { formatWhen } from '../format';
 import { ActionMenu, MENU_CELL } from '../ui/action-menu';
 import { ConfirmDialog } from '../ui/confirm-dialog';
-import { CLICKABLE_ROW, openRow } from '../ui/clickable-row';
+import { CLICKABLE_ROW, TABLE_HEAD, openRow } from '../ui/clickable-row';
 import { Pill } from '../ui/pill';
 import { useToast } from '../ui/toast';
 import { useViewer } from '../viewer/viewer-context';
@@ -85,12 +85,12 @@ export function DocumentsTable({
   return (
     <>
       <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-body">
-        <thead className="text-muted">
+        <thead className={TABLE_HEAD}>
           <tr className="border-b border-rule">
-            <th className="px-3 py-2 font-medium">Name</th>
-            <th className="px-3 py-2 font-medium">File</th>
-            <th className="px-3 py-2 font-medium">Last updated</th>
-            <th className="px-3 py-2 font-medium">Status</th>
+            <th className="px-3 py-2">Name</th>
+            <th className="px-3 py-2">File</th>
+            <th className="px-3 py-2">Last updated</th>
+            <th className="px-3 py-2">Status</th>
             <th className="w-12 px-3 py-2">
               <span className="sr-only">Actions</span>
             </th>

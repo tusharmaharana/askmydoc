@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUTTON } from '../app/ui/button';
-import { CLICKABLE_ROW } from '../app/ui/clickable-row';
+import { CLICKABLE_ROW, TABLE_HEAD } from '../app/ui/clickable-row';
 
 const APP = join(__dirname, '../app');
 
@@ -57,9 +57,14 @@ describe('design scale', () => {
     expect(BUTTON.icon).toMatch(/hover:bg-/);
   });
 
-  it('does not highlight a row while the pointer is on its menu or the menu options', () => {
-    expect(CLICKABLE_ROW).not.toMatch(/(^| )hover:bg-/);
-    expect(CLICKABLE_ROW).toContain(':not(:has([data-action-menu]:hover))');
+  it('never highlights a whole table row on hover', () => {
+    expect(CLICKABLE_ROW).not.toMatch(/hover/);
+    expect(CLICKABLE_ROW).toContain('cursor-pointer');
+  });
+
+  it('sets the table heading row apart from the data rows', () => {
+    expect(TABLE_HEAD).toMatch(/\bbg-paper\b/);
+    expect(TABLE_HEAD).toMatch(/\bfont-semibold\b/);
   });
 
   it('uses one font everywhere: one family loaded, no per-element family classes', () => {

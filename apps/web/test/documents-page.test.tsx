@@ -6,6 +6,7 @@ import { ToastProvider } from '../app/ui/toast';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import DocumentsPage from '../app/documents/page';
+import { TABLE_HEAD } from '../app/ui/clickable-row';
 import { formatWhen } from '../app/format';
 import { UPLOAD_ACCEPT } from '../app/upload-rules';
 import { polyfillDialog } from './dialog';
@@ -79,6 +80,7 @@ describe('Documents page', () => {
     render(<DocumentsPage />);
 
     await screen.findByRole('link', { name: 'Leave policy' });
+    expect(screen.getAllByRole('rowgroup')[0]?.className).toContain(TABLE_HEAD);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Name',
       'File',

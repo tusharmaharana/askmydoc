@@ -8,6 +8,7 @@ import { Suspense } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FilesTable } from '../app/documents/[id]/files-table';
 import DocumentPage from '../app/documents/[id]/page';
+import { TABLE_HEAD } from '../app/ui/clickable-row';
 import { formatSize, formatWhen } from '../app/format';
 import { polyfillDialog } from './dialog';
 import { apiError, detail, json, stubApi, version } from './fake-api';
@@ -117,6 +118,7 @@ describe('Document page', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Leave policy' })).toBeTruthy();
     expect(screen.getByText('Answers come from the active file')).toBeTruthy();
+    expect(screen.getAllByRole('rowgroup')[0]?.className).toContain(TABLE_HEAD);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'File',
       'Size',

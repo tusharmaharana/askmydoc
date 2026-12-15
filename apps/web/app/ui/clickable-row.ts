@@ -1,8 +1,10 @@
 import type { MouseEvent } from 'react';
 
-/** Row classes for a table row that opens its item when clicked anywhere. */
-// Not while the pointer is on the row's ⋯ menu or its options, which have hovers of their own.
-export const CLICKABLE_ROW = 'cursor-pointer [&:hover:not(:has([data-action-menu]:hover))]:bg-paper';
+/** Row classes for a table row that opens its item when clicked anywhere (no hover highlight). */
+export const CLICKABLE_ROW = 'cursor-pointer';
+
+/** Classes for a table's <thead>, so the heading row reads apart from the data rows. */
+export const TABLE_HEAD = 'bg-paper font-semibold text-muted';
 
 /**
  * Opens a row's item by clicking its own link or button (marked `data-row-open`), so keyboard
