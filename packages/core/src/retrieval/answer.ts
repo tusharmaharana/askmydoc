@@ -5,7 +5,7 @@ import { buildPrompt } from './prompt';
 import { parseReply } from './reply';
 
 /** Below this best vector similarity the question counts as unanswered without asking the model. Track D tunes it. */
-export const MIN_SCORE = 0.5;
+export const MIN_SCORE = 0.35;
 export const TOP_K = 5;
 
 /** A retrieved chunk with what a citation needs; `@askmydoc/db`'s `SearchHit` satisfies it. */
