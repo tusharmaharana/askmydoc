@@ -63,7 +63,9 @@ describe('design scale', () => {
   });
 
   it('sets the table heading row apart from the data rows', () => {
-    expect(TABLE_HEAD).toMatch(/\bbg-paper\b/);
+    // Not paper: that is the page colour, so the heading row would vanish into it.
+    expect(TABLE_HEAD).toMatch(/\bbg-rule\b/);
+    expect(TABLE_HEAD).toMatch(/\btext-ink\b/);
     expect(TABLE_HEAD).toMatch(/\bfont-semibold\b/);
   });
 

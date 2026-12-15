@@ -81,6 +81,8 @@ describe('Documents page', () => {
 
     await screen.findByRole('link', { name: 'Leave policy' });
     expect(screen.getAllByRole('rowgroup')[0]?.className).toContain(TABLE_HEAD);
+    expect(screen.getByRole('table').className).not.toMatch(/\bmt-/);
+    expect(screen.getByRole('table').className).toMatch(/\bborder\b/);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Name',
       'File',

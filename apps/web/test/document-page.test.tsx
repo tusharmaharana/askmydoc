@@ -119,6 +119,8 @@ describe('Document page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Leave policy' })).toBeTruthy();
     expect(screen.getByText('Answers come from the active file')).toBeTruthy();
     expect(screen.getAllByRole('rowgroup')[0]?.className).toContain(TABLE_HEAD);
+    expect(screen.getByRole('table').className).not.toMatch(/\bmt-/);
+    expect(screen.getByRole('table').className).toMatch(/\bborder\b/);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'File',
       'Size',

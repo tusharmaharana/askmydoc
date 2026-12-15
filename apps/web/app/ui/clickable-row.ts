@@ -4,7 +4,7 @@ import type { MouseEvent } from 'react';
 export const CLICKABLE_ROW = 'cursor-pointer';
 
 /** Classes for a table's <thead>, so the heading row reads apart from the data rows. */
-export const TABLE_HEAD = 'bg-paper font-semibold text-muted';
+export const TABLE_HEAD = 'bg-rule font-semibold text-ink';
 
 /**
  * Opens a row's item by clicking its own link or button (marked `data-row-open`), so keyboard

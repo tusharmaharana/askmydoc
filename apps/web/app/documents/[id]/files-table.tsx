@@ -91,7 +91,7 @@ export function FilesTable({
 
   return (
     <>
-      <table className="mt-4 w-full border-collapse bg-sheet text-left text-body">
+      <table className="w-full border-collapse border border-rule bg-sheet text-left text-body">
         <thead className={TABLE_HEAD}>
           <tr className="border-b border-rule">
             <th className="px-3 py-2">File</th>
