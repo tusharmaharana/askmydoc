@@ -116,7 +116,10 @@ describe('AppShell signed in', () => {
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header');
     expect(logo?.className).toContain(HEADER_BAR);
     expect(logo?.className).toContain('border-b');
-    expect(screen.getByText('AskMyDoc').className).toContain('text-2xl');
+    // Same size as the page title, and both bars align to the top, so the two lines share a baseline.
+    expect(screen.getByText('AskMyDoc').className).toContain('text-title');
+    expect(header?.querySelector('h1')?.className).toContain('text-title');
+    expect(HEADER_BAR).toMatch(/\bitems-start\b/);
     expect(header?.className).toContain(HEADER_BAR);
     expect(screen.getByText('Your files.')).toBeTruthy();
   });

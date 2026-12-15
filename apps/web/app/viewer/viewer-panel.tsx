@@ -7,6 +7,7 @@ import { ApiRequestError, fetchVersionFile, getDocument } from '../api';
 import { formatWhen } from '../format';
 import { HEADER_BAR } from '../ui/page-layout';
 import { useViewer, type ViewerTarget } from './viewer-context';
+import { BUTTON } from '../ui/button';
 
 /**
  * What every file-type renderer receives. Paged formats report their page count with
@@ -85,8 +86,10 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
         <div className="min-w-0">
           {loaded.kind === 'found' && (
             <>
-              <h2 className="truncate font-serif text-xl font-semibold">{loaded.document.title}</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="truncate font-serif text-title font-semibold">
+                {loaded.document.title}
+              </h2>
+              <p className="mt-1 text-small text-muted">
                 <span>{loaded.version.filename}</span>
                 {' · '}
                 <span>{`uploaded ${formatWhen(loaded.version.createdAt)}`}</span>
@@ -100,12 +103,7 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
             </>
           )}
         </div>
-        <button
-          type="button"
-          aria-label="Close viewer"
-          className="rounded-md px-2 py-1 text-muted hover:bg-paper hover:text-ink"
-          onClick={onClose}
-        >
+        <button type="button" aria-label="Close viewer" className={BUTTON.icon} onClick={onClose}>
           ✕
         </button>
       </header>

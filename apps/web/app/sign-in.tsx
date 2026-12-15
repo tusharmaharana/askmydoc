@@ -13,7 +13,7 @@ export function SignIn() {
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm rounded-lg border border-rule bg-sheet p-8 text-center">
-        <h1 className="font-serif text-3xl font-semibold">AskMyDoc</h1>
+        <h1 className="font-serif text-logo font-semibold">AskMyDoc</h1>
         <p className="mt-3 text-muted">
           Ask questions about your own documents and get answers that cite them.
         </p>

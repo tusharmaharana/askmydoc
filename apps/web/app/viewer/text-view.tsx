@@ -53,7 +53,7 @@ export default function TextView({ blob, quote, markdown }: RendererProps & { ma
       {unmarked && <p className="text-muted">Couldn&apos;t mark the exact passage on this page</p>}
       <div ref={root} className="font-serif leading-relaxed">
         {markdown ? (
-          <div className="space-y-3 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
+          <div className="space-y-3 [&_h1]:text-title [&_h1]:font-semibold [&_h2]:text-heading [&_h2]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
             <Markdown remarkPlugins={[rawHtmlAsText]} components={SAFE_COMPONENTS}>
               {text}
             </Markdown>

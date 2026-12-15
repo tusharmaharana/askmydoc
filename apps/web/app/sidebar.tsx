@@ -7,6 +7,7 @@ import { errorText } from './api';
 import { HealthStatus } from './health-status';
 import { useSession } from './session';
 import { HEADER_BAR } from './ui/page-layout';
+import { BUTTON } from './ui/button';
 
 const LINKS = [
   { href: '/documents', label: 'Documents' },
@@ -34,7 +35,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
   return (
     <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 pb-5 text-sheet">
       <div className={`${HEADER_BAR} -mx-3 border-b border-sheet/20 px-6`}>
-        <p className="font-serif text-2xl font-semibold">AskMyDoc</p>
+        <p className="font-serif text-title font-semibold">AskMyDoc</p>
       </div>
       <ul className="mt-4 space-y-1">
         {LINKS.map(({ href, label }) => {
@@ -59,20 +60,20 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
           );
         })}
       </ul>
-      <div className="mt-auto space-y-3 border-t border-sheet/20 px-3 pt-4 text-sm">
+      <div className="mt-auto space-y-3 border-t border-sheet/20 px-3 pt-4 text-small">
         <div className="flex items-center gap-2">
           {me.avatarUrl && <img src={me.avatarUrl} alt="" className="h-6 w-6 rounded-full" />}
           <span>{me.login}</span>
         </div>
         <button
           type="button"
-          className="w-full rounded-md bg-danger px-2 py-1.5 font-medium text-sheet hover:brightness-110"
+          className={`${BUTTON.danger} w-full`}
           onClick={() => void handleSignOut()}
         >
           Sign out
         </button>
         {signOutError && (
-          <p role="alert" className="text-xs text-sheet">
+          <p role="alert" className="text-caption text-sheet">
             {signOutError}
           </p>
         )}

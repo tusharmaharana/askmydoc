@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { BUTTON } from './button';
 
 export function ConfirmDialog({
   open,
@@ -66,23 +67,19 @@ export function ConfirmDialog({
     >
       {open && (
         <>
-          <h2 id={titleId} className="font-serif text-lg font-semibold">
+          <h2 id={titleId} className="font-serif text-heading font-semibold">
             {title}
           </h2>
-          <p className="mt-2 text-sm text-muted">{body}</p>
+          <p className="mt-2 text-small text-muted">{body}</p>
           <div className="mt-6 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-md border border-rule px-3 py-1.5 text-sm hover:bg-paper"
-            >
+            <button type="button" onClick={onCancel} className={BUTTON.secondary}>
               Cancel
             </button>
             <button
               type="button"
               disabled={pending}
               onClick={() => void confirm()}
-              className="rounded-md bg-danger px-3 py-1.5 text-sm text-sheet hover:brightness-110 disabled:opacity-60"
+              className={BUTTON.danger}
             >
               {confirmLabel}
             </button>

@@ -24,7 +24,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
   if (missing) {
     return (
       <PageLayout title="This document doesn't exist" back={BACK}>
-        <div className="px-8 py-6 text-sm text-muted">It may have been deleted.</div>
+        <div className="px-8 py-6 text-small text-muted">It may have been deleted.</div>
       </PageLayout>
     );
   }
@@ -38,14 +38,14 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         document && (
           <>
             <UploadButton label="Upload new version" onUpload={upload} />
-            <p className="text-xs text-muted">{UPLOAD_HINT}</p>
+            <p className="text-caption text-muted">{UPLOAD_HINT}</p>
           </>
         )
       }
     >
       <div className="px-8 py-6">
         {failed && (
-          <p role="alert" className="mb-4 text-sm text-danger">
+          <p role="alert" className="mb-4 text-small text-danger">
             Could not load this document.
           </p>
         )}

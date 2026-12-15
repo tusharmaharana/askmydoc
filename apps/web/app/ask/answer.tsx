@@ -11,7 +11,7 @@ export function Answer({ reply, onCite }: { reply: AskResponse; onCite(c: Citati
       <div className="border-l-2 border-dashed border-refuse pl-3 text-refuse">
         <p className="font-serif">{refusalText(reply.reason)}</p>
         {reply.reason === 'no_evidence' && (
-          <p className="mt-1 text-sm">
+          <p className="mt-1 text-small">
             Nothing in your enabled documents answered this, so no answer is given.
           </p>
         )}
@@ -28,14 +28,14 @@ export function Answer({ reply, onCite }: { reply: AskResponse; onCite(c: Citati
             key={`${c.versionId}-${c.page}-${i}`}
             type="button"
             aria-label={`Source ${i + 1}: ${sourceName(c)}`}
-            className="ml-1 rounded-sm bg-marker px-1 align-super font-sans text-xs font-semibold text-ink hover:brightness-90"
+            className="ml-1 rounded-sm bg-marker px-1 align-super font-sans text-caption font-semibold text-ink hover:brightness-90"
             onClick={() => onCite(c)}
           >
             {i + 1}
           </button>
         ))}
       </p>
-      <ol className="mt-3 space-y-1 text-sm text-muted">
+      <ol className="mt-3 space-y-1 text-small text-muted">
         {reply.citations.map((c, i) => (
           <li key={`${c.versionId}-${c.page}-${i}`}>
             <button

@@ -6,6 +6,7 @@ import type { TextContent } from 'pdfjs-dist/types/src/display/api';
 import { useEffect, useRef, useState } from 'react';
 import { findQuote, markQuote } from './mark-quote';
 import type { RendererProps } from './viewer-panel';
+import { BUTTON } from '../ui/button';
 
 // A classic worker, not `type: 'module'`: Turbopack's worker bootstrap loads its chunks with
 // importScripts, which module workers do not have.
@@ -16,9 +17,6 @@ if (typeof Worker !== 'undefined' && !GlobalWorkerOptions.workerPort) {
 // The file is untrusted: no XFA forms, and no annotation layer is rendered, so nothing in the
 // file can run or navigate. pdf.js 6 has no eval path left to switch off.
 const UNTRUSTED = { enableXfa: false } as const;
-
-const BUTTON =
-  'rounded-md border border-rule px-3 py-1 text-sm hover:bg-paper disabled:opacity-40 disabled:hover:bg-transparent';
 
 function pageText(content: TextContent): string {
   return content.items
@@ -134,7 +132,7 @@ export default function PdfView({ blob, page, quote, onPageCount, onPageChange }
         <div className="flex gap-2">
           <button
             type="button"
-            className={BUTTON}
+            className={BUTTON.secondary}
             disabled={current <= 1}
             onClick={() => setCurrent(current - 1)}
           >
@@ -142,7 +140,7 @@ export default function PdfView({ blob, page, quote, onPageCount, onPageChange }
           </button>
           <button
             type="button"
-            className={BUTTON}
+            className={BUTTON.secondary}
             disabled={current >= pdf.numPages}
             onClick={() => setCurrent(current + 1)}
           >

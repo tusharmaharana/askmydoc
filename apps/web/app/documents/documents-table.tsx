@@ -83,11 +83,11 @@ export function DocumentsTable({
   return (
     <>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
+        <p role="alert" className="mt-2 text-small text-danger">
           {error}
         </p>
       )}
-      <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-sm">
+      <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-small">
         <thead className="text-muted">
           <tr className="border-b border-rule">
             <th className="px-3 py-2 font-medium">Name</th>

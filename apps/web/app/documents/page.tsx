@@ -24,23 +24,23 @@ export default function DocumentsPage() {
         !empty && (
           <>
             <UploadButton label="Upload document" onUpload={upload} />
-            <p className="text-xs text-muted">{UPLOAD_HINT}</p>
+            <p className="text-caption text-muted">{UPLOAD_HINT}</p>
           </>
         )
       }
     >
       <div className="px-8 py-6">
         {failed && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-small text-danger">
             Could not load your documents.
           </p>
         )}
         {empty && (
           <div className="rounded-lg border border-dashed border-rule bg-sheet p-8 text-center">
-            <p className="font-serif text-lg">
+            <p className="font-serif text-heading">
               Upload your first document to start asking questions.
             </p>
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 text-small text-muted">
               PDF, Word (.docx), text or Markdown, up to 20 MB.
             </p>
             <div className="mt-4 flex justify-center">

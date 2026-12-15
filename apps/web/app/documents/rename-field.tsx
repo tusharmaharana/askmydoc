@@ -53,10 +53,10 @@ export function RenameField({
         disabled={saving}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}
-        className="w-full rounded-md border border-rule bg-sheet px-2 py-1 font-serif font-medium"
+        className="h-9 w-full rounded-md border border-rule bg-sheet px-2 font-serif font-medium"
       />
       {error && (
-        <p role="alert" className="mt-1 text-xs text-danger">
+        <p role="alert" className="mt-1 text-small text-danger">
           {error}
         </p>
       )}

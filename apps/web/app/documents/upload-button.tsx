@@ -3,6 +3,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { ApiRequestError, errorText } from '../api';
 import { UPLOAD_ACCEPT, checkUpload } from '../upload-rules';
+import { BUTTON } from '../ui/button';
 
 export function UploadButton({
   label,
@@ -51,12 +52,12 @@ export function UploadButton({
         type="button"
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
-        className="rounded-md bg-ink px-3 py-1.5 text-sm text-sheet hover:bg-ink/85 disabled:opacity-60 disabled:hover:bg-ink"
+        className={BUTTON.primary}
       >
         {uploading ? 'Uploading…' : label}
       </button>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
+        <p role="alert" className="mt-2 text-small text-danger">
           {error}
         </p>
       )}

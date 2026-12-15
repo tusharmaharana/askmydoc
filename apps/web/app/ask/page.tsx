@@ -5,6 +5,7 @@ import { Answer } from './answer';
 import { PageHeader } from '../ui/page-layout';
 import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
+import { BUTTON } from '../ui/button';
 
 function TurnView({ turn }: { turn: Turn }) {
   const { open } = useViewer();
@@ -68,20 +69,17 @@ export default function AskPage() {
         <input
           ref={input}
           id="question"
-          className="flex-1 rounded-md border border-rule bg-sheet px-3 py-2 disabled:opacity-60"
+          className="h-9 flex-1 rounded-md border border-rule bg-sheet px-3 text-small disabled:opacity-60"
           placeholder="Ask a question about your documents"
           value={question}
           disabled={busy}
           onChange={(e) => setQuestion(e.target.value)}
         />
-        <button
-          className="rounded-md bg-ink px-4 py-2 text-sheet hover:bg-ink/85 disabled:opacity-60 disabled:hover:bg-ink"
-          disabled={busy || !question.trim()}
-        >
+        <button className={BUTTON.primary} disabled={busy || !question.trim()}>
           Ask
         </button>
       </form>
-      <p className="mt-2 text-sm text-muted">
+      <p className="mt-2 text-small text-muted">
         Each question is answered on its own. This conversation clears when you reload.
       </p>
     </>

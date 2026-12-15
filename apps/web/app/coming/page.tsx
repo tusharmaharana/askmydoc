@@ -9,13 +9,13 @@ export default function ComingPage() {
       <div className="max-w-3xl space-y-8 px-8 py-6">
         {GROUPS.map((group) => (
           <section key={group} aria-labelledby={`coming-${group}`}>
-            <h2 id={`coming-${group}`} className="text-lg font-semibold text-ink">
+            <h2 id={`coming-${group}`} className="text-heading font-semibold text-ink">
               {group}
             </h2>
             <ul className="mt-3 divide-y divide-rule rounded-lg border border-rule bg-sheet">
               {FEATURES.filter((feature) => feature.group === group).map((feature) => (
                 <li key={feature.title} className="p-4">
-                  <h3 className="font-serif text-base font-semibold text-ink">{feature.title}</h3>
+                  <h3 className="font-serif text-body font-semibold text-ink">{feature.title}</h3>
                   <p className="mt-1 font-serif text-muted">{feature.description}</p>
                 </li>
               ))}

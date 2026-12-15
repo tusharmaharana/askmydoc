@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { BUTTON } from './button';
 
 /** One entry in an ActionMenu; a disabled item stays focusable so its hint can be read. */
 export type MenuItem = {
@@ -65,7 +66,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
         aria-expanded={open}
         disabled={items.length === 0}
         onClick={() => setOpen((was) => !was)}
-        className="rounded-md px-2 py-0.5 text-muted hover:bg-paper disabled:opacity-40"
+        className={BUTTON.icon}
       >
         ⋯
       </button>
@@ -87,11 +88,11 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
               tabIndex={-1}
               aria-disabled={item.disabled || undefined}
               onClick={() => select(item)}
-              className={`block w-full px-3 py-1.5 text-left text-sm ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
+              className={`block w-full px-3 py-1.5 text-left text-small ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
             >
               {item.label}
               {item.disabled && item.hint && (
-                <span className="block text-xs text-muted">{item.hint}</span>
+                <span className="block text-caption text-muted">{item.hint}</span>
               )}
             </button>
           ))}

@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { BUTTON } from './button';
 
 /**
  * The fixed height of every top bar: the sidebar's logo, the page header and the viewer header.
  * Sharing it keeps their bottom borders on one line.
  */
-export const HEADER_BAR = 'flex h-24 shrink-0 items-center';
+export const HEADER_BAR = 'flex h-24 shrink-0 items-start pt-6';
 
 type HeaderProps = {
   title: string;
@@ -19,20 +20,15 @@ type HeaderProps = {
 export function PageHeader({ title, subtitle, back, actions }: HeaderProps) {
   return (
     <header className={`${HEADER_BAR} justify-between gap-4 border-b border-rule px-8`}>
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-start gap-3">
         {back && (
-          <Link
-            href={back.href}
-            aria-label={back.label}
-            title={back.label}
-            className="rounded-md px-2 py-1 text-xl text-muted hover:bg-sheet hover:text-ink"
-          >
+          <Link href={back.href} aria-label={back.label} title={back.label} className={BUTTON.icon}>
             <span aria-hidden="true">←</span>
           </Link>
         )}
         <div className="min-w-0">
-          <h1 className="truncate font-serif text-2xl font-semibold">{title}</h1>
-          {subtitle && <p className="mt-1 truncate text-sm text-muted">{subtitle}</p>}
+          <h1 className="truncate font-serif text-title font-semibold">{title}</h1>
+          {subtitle && <p className="mt-1 truncate text-small text-muted">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex shrink-0 flex-col items-end gap-1">{actions}</div>}
