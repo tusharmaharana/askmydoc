@@ -364,7 +364,6 @@ describe('FilesTable', () => {
     );
     const row = rowOf('leave.txt');
     expect(row.className).toContain('cursor-pointer');
-    expect(screen.getByRole('table').className).toContain('font-serif');
     expect(screen.getByRole('button', { name: 'leave.txt' }).className).not.toContain('underline');
     await userEvent.click(within(row).getByText(formatSize(300)));
     expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(older.id);

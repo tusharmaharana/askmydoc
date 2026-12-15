@@ -89,7 +89,7 @@ export default function DocxView({ blob, quote }: RendererProps) {
       {/* The file's CSS can style its own shadow host, so the containment sits on a parent it
           can't reach, as a literal style rather than Tailwind's overridable variables. */}
       <div data-docx-frame="" style={FRAME}>
-        <div ref={root} data-docx-host="" className="font-serif leading-relaxed" />
+        <div ref={root} data-docx-host="" className="leading-relaxed" />
       </div>
     </>
   );

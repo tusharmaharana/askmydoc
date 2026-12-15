@@ -15,8 +15,8 @@ export default function ComingPage() {
             <ul className="mt-3 divide-y divide-rule rounded-lg border border-rule bg-sheet">
               {FEATURES.filter((feature) => feature.group === group).map((feature) => (
                 <li key={feature.title} className="p-4">
-                  <h3 className="font-serif text-body font-semibold text-ink">{feature.title}</h3>
-                  <p className="mt-1 font-serif text-muted">{feature.description}</p>
+                  <h3 className="text-body font-semibold text-ink">{feature.title}</h3>
+                  <p className="mt-1 text-muted">{feature.description}</p>
                 </li>
               ))}
             </ul>

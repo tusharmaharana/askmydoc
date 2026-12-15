@@ -31,9 +31,7 @@ export default function DocumentsPage() {
         )}
         {empty && (
           <div className="rounded-lg border border-dashed border-rule bg-sheet p-8 text-center">
-            <p className="font-serif text-heading">
-              Upload your first document to start asking questions.
-            </p>
+            <p className="text-heading">Upload your first document to start asking questions.</p>
             <p className="mt-1 text-small text-muted">
               PDF, Word (.docx), text or Markdown, up to 20 MB.
             </p>

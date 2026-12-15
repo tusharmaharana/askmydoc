@@ -51,7 +51,7 @@ export default function TextView({ blob, quote, markdown }: RendererProps & { ma
   return (
     <>
       {unmarked && <p className="text-muted">Couldn&apos;t mark the exact passage on this page</p>}
-      <div ref={root} className="font-serif leading-relaxed">
+      <div ref={root} className="leading-relaxed">
         {markdown ? (
           <div className="space-y-3 [&_h1]:text-title [&_h1]:font-semibold [&_h2]:text-heading [&_h2]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
             <Markdown remarkPlugins={[rawHtmlAsText]} components={SAFE_COMPONENTS}>
@@ -59,7 +59,7 @@ export default function TextView({ blob, quote, markdown }: RendererProps & { ma
             </Markdown>
           </div>
         ) : (
-          <pre className="font-serif whitespace-pre-wrap">{text}</pre>
+          <pre className="whitespace-pre-wrap">{text}</pre>
         )}
       </div>
     </>

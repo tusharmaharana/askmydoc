@@ -67,7 +67,7 @@ export function ConfirmDialog({
     >
       {open && (
         <>
-          <h2 id={titleId} className="font-serif text-heading font-semibold">
+          <h2 id={titleId} className="text-heading font-semibold">
             {title}
           </h2>
           <p className="mt-2 text-small text-muted">{body}</p>

@@ -62,6 +62,18 @@ describe('design scale', () => {
     expect(CLICKABLE_ROW).toContain(':not(:has([data-action-menu]:hover))');
   });
 
+  it('uses one font everywhere: one family loaded, no per-element family classes', () => {
+    const offenders = sources(APP).filter((file) =>
+      /\bfont-(serif|sans|mono)\b/.test(readFileSync(file, 'utf8')),
+    );
+    expect(offenders.map((file) => file.slice(APP.length + 1))).toEqual([]);
+    const layout = readFileSync(join(APP, 'layout.tsx'), 'utf8');
+    expect(layout.match(/^import \{([^}]*)\} from 'next\/font\/google';/m)?.[1]?.trim()).toBe(
+      'Public_Sans',
+    );
+    expect(readFileSync(join(APP, 'globals.css'), 'utf8')).not.toContain('--font-serif');
+  });
+
   it('gives every button variant the same height and text size', () => {
     for (const variant of Object.values(BUTTON)) {
       expect(variant).toMatch(/\bh-9\b/);

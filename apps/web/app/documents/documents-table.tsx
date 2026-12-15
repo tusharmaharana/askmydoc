@@ -84,10 +84,7 @@ export function DocumentsTable({
 
   return (
     <>
-      <table
-        ref={table}
-        className="mt-4 w-full border-collapse bg-sheet text-left font-serif text-body"
-      >
+      <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-body">
         <thead className="text-muted">
           <tr className="border-b border-rule">
             <th className="px-3 py-2 font-medium">Name</th>

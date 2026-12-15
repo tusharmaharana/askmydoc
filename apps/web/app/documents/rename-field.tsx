@@ -53,7 +53,7 @@ export function RenameField({
       disabled={saving}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={onKeyDown}
-      className="h-9 w-full rounded-md border border-rule bg-sheet px-2 font-serif font-medium"
+      className="h-9 w-full rounded-md border border-rule bg-sheet px-2 font-medium"
     />
   );
 }

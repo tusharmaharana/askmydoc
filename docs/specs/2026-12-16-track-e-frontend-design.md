@@ -122,7 +122,7 @@ One idea carries the identity: evidence is marked like a highlighter on a contra
 | refuse | `#8A5A44` | refusals, Failed pills |
 | danger | `#B42318` | Delete menu items |
 
-- Type: **Literata** (answers, document titles, viewer text) and **Public Sans** (interface), via `next/font/google`.
+- Type: one font, **Public Sans**, via `next/font/google`, everywhere (titles, answers, tables, viewer text, controls). Hierarchy comes from the size scale and weight: titles semibold, names medium, pills semibold at the small size.
 - Sentence case everywhere; no all-caps labels; buttons say what they do ("Upload document", "Upload new version", "Mark active", "Delete").
 - Visible keyboard focus; menus and dialogs keyboard-operable (Esc closes, focus returns); `prefers-reduced-motion` stops the dot's pulse. The mockup files are reference only (`.superpowers/brainstorm/…/look-v6.html`, `look-v8.html`, local).
 

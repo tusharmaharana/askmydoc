@@ -37,7 +37,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
       <div
         className={`${HEADER_HEIGHT} -mx-3 flex shrink-0 items-center border-b border-nav-rule px-6`}
       >
-        <p className="font-serif text-logo font-semibold">AskMyDoc</p>
+        <p className="text-logo font-semibold">AskMyDoc</p>
       </div>
       <ul className="mt-4 space-y-1">
         {LINKS.map(({ href, label }) => {

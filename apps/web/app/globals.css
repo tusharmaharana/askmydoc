@@ -38,10 +38,10 @@
   --text-small--line-height: 1.25rem;
 }
 
-/* inline: next/font sets --font-ui and --font-reading on <html>, so resolve them where used. */
+/* inline: next/font sets --font-ui on <html>, so resolve it where used. One font for the whole app;
+   hierarchy comes from the size scale and weight. */
 @theme inline {
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-reading), ui-serif, Georgia, serif;
 }
 
 /* Tailwind's reset gives buttons the default arrow; anything clickable shows a pointer. */

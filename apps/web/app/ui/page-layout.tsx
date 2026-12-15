@@ -54,7 +54,7 @@ export function PageHeader({ title, subtitle, back, actions, aside }: HeaderProp
               <ChevronLeft />
             </Link>
           )}
-          <h1 className="min-w-0 flex-1 truncate font-serif text-title font-semibold">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-title font-semibold">{title}</h1>
           {actions}
         </div>
         {(subtitle || aside) && (

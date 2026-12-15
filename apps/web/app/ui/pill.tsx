@@ -8,7 +8,9 @@ const TONES = {
 
 export function Pill({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
   return (
-    <span className={`inline-block rounded-full border px-2 py-0.5 text-small ${TONES[tone]}`}>
+    <span
+      className={`inline-block rounded-full border px-2 py-0.5 text-small font-semibold ${TONES[tone]}`}
+    >
       {children}
     </span>
   );

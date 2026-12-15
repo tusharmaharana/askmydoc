@@ -229,7 +229,6 @@ describe('Documents page', () => {
     const follow = vi.spyOn(link, 'click').mockImplementation(() => undefined);
     expect(link.className).not.toContain('underline');
     expect(rowOf('Leave policy').className).toContain('cursor-pointer');
-    expect(screen.getByRole('table').className).toContain('font-serif');
     await userEvent.click(within(rowOf('Leave policy')).getByText('Enabled'));
     expect(follow).toHaveBeenCalledTimes(1);
     await openMenu('Leave policy');
