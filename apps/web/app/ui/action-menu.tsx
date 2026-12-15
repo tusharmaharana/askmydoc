@@ -60,7 +60,12 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
 
   return (
     // Stops clicks here from reaching a clickable row around the menu.
-    <div ref={rootRef} className="absolute inset-0" onClick={(event) => event.stopPropagation()}>
+    <div
+      ref={rootRef}
+      data-action-menu
+      className="absolute inset-0"
+      onClick={(event) => event.stopPropagation()}
+    >
       <button
         ref={triggerRef}
         type="button"

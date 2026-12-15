@@ -57,9 +57,9 @@ describe('design scale', () => {
     expect(BUTTON.icon).toMatch(/hover:bg-/);
   });
 
-  it('does not highlight a row while the pointer is on its menu', () => {
+  it('does not highlight a row while the pointer is on its menu or the menu options', () => {
     expect(CLICKABLE_ROW).not.toMatch(/(^| )hover:bg-/);
-    expect(CLICKABLE_ROW).toContain(':not(:has([aria-haspopup]:hover))');
+    expect(CLICKABLE_ROW).toContain(':not(:has([data-action-menu]:hover))');
   });
 
   it('gives every button variant the same height and text size', () => {

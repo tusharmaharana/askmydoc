@@ -130,6 +130,13 @@ describe('Documents page', () => {
     expect(trigger.className).toMatch(/\bw-full\b/);
     expect(trigger.className).not.toMatch(/\brounded/);
     expect(trigger.className).toMatch(/\bhover:bg-/);
+    // The options open inside the same marked element, so hovering them is "on the menu" too.
+    expect(trigger.closest('[data-action-menu]')).not.toBeNull();
+    await userEvent.click(trigger);
+    expect(screen.getByRole('menu').closest('[data-action-menu]')).toBe(
+      trigger.closest('[data-action-menu]'),
+    );
+    await userEvent.keyboard('{Escape}');
     expect(rowOf('Leave policy').className).not.toContain('text-muted');
     await openMenu('Leave policy');
     const items = screen.getAllByRole('menuitem');
