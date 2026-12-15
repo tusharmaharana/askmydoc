@@ -10,6 +10,9 @@ import { formatSize, formatWhen } from '../app/format';
 import { polyfillDialog } from './dialog';
 import { apiError, detail, json, stubApi, version } from './fake-api';
 
+// The page is rendered without the signed-in shell; viewer.test.tsx covers opening a file.
+vi.mock('../app/viewer/viewer-context', () => ({ useViewer: () => ({ open: vi.fn() }) }));
+
 beforeAll(polyfillDialog);
 afterEach(() => {
   cleanup();

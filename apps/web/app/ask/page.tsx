@@ -2,9 +2,11 @@
 
 import { useState, type FormEvent } from 'react';
 import { Answer } from './answer';
+import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
 
 function TurnView({ turn }: { turn: Turn }) {
+  const { open } = useViewer();
   return (
     <li className="space-y-3">
       <div className="flex justify-end">
@@ -16,7 +18,14 @@ function TurnView({ turn }: { turn: Turn }) {
           {turn.error}
         </p>
       )}
-      {turn.state === 'answered' && <Answer reply={turn.reply} onCite={() => undefined} />}
+      {turn.state === 'answered' && (
+        <Answer
+          reply={turn.reply}
+          onCite={({ documentId, versionId, page, quote }) =>
+            open({ documentId, versionId, page, quote })
+          }
+        />
+      )}
     </li>
   );
 }

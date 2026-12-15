@@ -4,16 +4,15 @@ import Link from 'next/link';
 import { use } from 'react';
 import { addVersion } from '../../api';
 import { useDocument } from '../../use-document';
+import { useViewer } from '../../viewer/viewer-context';
 import { UploadButton } from '../upload-button';
 import { FilesTable } from './files-table';
 import { TitleEditor } from './title-editor';
 
-// The viewer arrives in Task 7 (#173); until then a filename click does nothing.
-function openFile() {}
-
 export default function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { document, missing, failed, refresh } = useDocument(id);
+  const { open } = useViewer();
 
   async function upload(file: File) {
     await addVersion(id, file);
@@ -49,7 +48,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
             documentId={id}
             versions={document.versions}
             refresh={refresh}
-            onOpenFile={openFile}
+            onOpenFile={(versionId) => open({ documentId: id, versionId })}
           />
         </>
       )}

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { ConversationProvider, useConversation } from './ask/conversation';
 import { SessionProvider } from './session';
 import { Sidebar } from './sidebar';
+import { ViewerProvider } from './viewer/viewer-context';
+import { ViewerPanel } from './viewer/viewer-panel';
 
 function SignedInShell({ children }: { children: ReactNode }) {
   const { busy } = useConversation();
@@ -11,6 +13,7 @@ function SignedInShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen">
       <Sidebar askBusy={busy} />
       <main className="min-w-0 flex-1 px-8 py-6">{children}</main>
+      <ViewerPanel />
     </div>
   );
 }
@@ -19,7 +22,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
       <ConversationProvider>
-        <SignedInShell>{children}</SignedInShell>
+        <ViewerProvider>
+          <SignedInShell>{children}</SignedInShell>
+        </ViewerProvider>
       </ConversationProvider>
     </SessionProvider>
   );
