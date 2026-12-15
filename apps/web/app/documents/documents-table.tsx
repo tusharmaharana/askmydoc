@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { deleteDocument, errorText, updateDocument } from '../api';
 import { formatWhen } from '../format';
-import { ActionMenu } from '../ui/action-menu';
+import { ActionMenu, MENU_CELL } from '../ui/action-menu';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { CLICKABLE_ROW, openRow } from '../ui/clickable-row';
 import { Pill } from '../ui/pill';
@@ -128,7 +128,7 @@ export function DocumentsTable({
                 <td className="px-3 py-2">
                   <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
                 </td>
-                <td className="px-3 py-2 text-right">
+                <td className={MENU_CELL}>
                   <ActionMenu
                     label={`Actions for ${document.title}`}
                     items={[

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BUTTON } from './button';
 
 /** One entry in an ActionMenu; a disabled item stays focusable so its hint can be read. */
 export type MenuItem = {
@@ -11,6 +10,9 @@ export type MenuItem = {
   disabled?: boolean;
   hint?: string;
 };
+
+/** Classes for the table cell that holds an ActionMenu: the menu's button fills the cell. */
+export const MENU_CELL = 'relative w-14 p-0';
 
 export function ActionMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
@@ -58,11 +60,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
 
   return (
     // Stops clicks here from reaching a clickable row around the menu.
-    <div
-      ref={rootRef}
-      className="relative inline-block"
-      onClick={(event) => event.stopPropagation()}
-    >
+    <div ref={rootRef} className="absolute inset-0" onClick={(event) => event.stopPropagation()}>
       <button
         ref={triggerRef}
         type="button"
@@ -71,7 +69,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
         aria-expanded={open}
         disabled={items.length === 0}
         onClick={() => setOpen((was) => !was)}
-        className={BUTTON.icon}
+        className="flex h-full w-full items-center justify-center text-body text-muted hover:bg-rule hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
       >
         ⋯
       </button>
@@ -80,7 +78,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute right-0 z-10 mt-1 min-w-48 rounded-md border border-rule bg-sheet py-1 shadow-md"
+          className="absolute top-full right-0 z-10 mt-1 min-w-48 rounded-md border border-rule bg-sheet py-1 shadow-md"
         >
           {items.map((item, index) => (
             <button

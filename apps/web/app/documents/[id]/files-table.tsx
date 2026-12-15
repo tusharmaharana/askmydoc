@@ -4,7 +4,7 @@ import type { VersionSummary } from '@askmydoc/shared';
 import { useRef, useState } from 'react';
 import { activateVersion, deleteVersion, errorText } from '../../api';
 import { formatSize, formatWhen } from '../../format';
-import { ActionMenu, type MenuItem } from '../../ui/action-menu';
+import { ActionMenu, MENU_CELL, type MenuItem } from '../../ui/action-menu';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { CLICKABLE_ROW, openRow } from '../../ui/clickable-row';
 import { Pill } from '../../ui/pill';
@@ -128,7 +128,7 @@ export function FilesTable({
                   <p className="mt-1 text-small text-muted">{failureText(version.error)}</p>
                 )}
               </td>
-              <td className="px-3 py-2 text-right">
+              <td className={MENU_CELL}>
                 <ActionMenu label={`Actions for ${version.filename}`} items={menuItems(version)} />
               </td>
             </tr>

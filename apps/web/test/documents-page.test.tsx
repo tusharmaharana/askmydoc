@@ -123,6 +123,13 @@ describe('Documents page', () => {
       within(menuCell!).getByRole('button', { name: 'Actions for Leave policy' }),
     ).toBeTruthy();
     expect(statusCell?.className).not.toMatch(/\bflex\b/);
+    // The whole menu cell is the button: it fills the cell and the hover covers the cell.
+    const trigger = within(menuCell!).getByRole('button', { name: 'Actions for Leave policy' });
+    expect(menuCell?.className).toMatch(/\bp-0\b/);
+    expect(trigger.className).toMatch(/\bh-full\b/);
+    expect(trigger.className).toMatch(/\bw-full\b/);
+    expect(trigger.className).not.toMatch(/\brounded/);
+    expect(trigger.className).toMatch(/\bhover:bg-/);
     expect(rowOf('Leave policy').className).not.toContain('text-muted');
     await openMenu('Leave policy');
     const items = screen.getAllByRole('menuitem');
