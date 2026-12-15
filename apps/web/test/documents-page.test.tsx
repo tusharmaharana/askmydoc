@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import type { DocumentSummary } from '@askmydoc/shared';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import DocumentsPage from '../app/documents/page';
+import { formatWhen } from '../app/format';
+import { UPLOAD_ACCEPT } from '../app/upload-rules';
+import { polyfillDialog } from './dialog';
+import { detail, doc, json, stubApi, version } from './fake-api';
+
+beforeAll(polyfillDialog);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const PDF = 'application/pdf';
+
+function row(
+  title: string,
+  overrides: Partial<DocumentSummary> = {},
+  mime = PDF,
+): DocumentSummary {
+  return {
+    ...doc(title, 'ready'),
+    activeVersion: version({ filename: title, mime }),
+    updatedAt: '2026-11-02T09:30:00.000Z',
+    ...overrides,
+  };
+}
+
+function file(name: string, type: string): File {
+  return new File(['x'], name, { type });
+}
+
+function fileInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!input) throw new Error('no file input');
+  return input;
+}
+
+function rowOf(title: string): HTMLElement {
+  return screen.getByRole('link', { name: title }).closest('tr') as HTMLElement;
+}
+
+async function openMenu(title: string) {
+  await userEvent.click(screen.getByRole('button', { name: `Actions for ${title}` }));
+}
+
+describe('Documents page', () => {
+  it('shows each document with its name, file type, last update and status', async () => {
+    const leave = row('Leave policy');
+    stubApi({
+      'GET /api/documents': () =>
+        json([
+          leave,
+          row('Handbook', { latestStatus: 'processing' }, 'text/markdown'),
+          row('Notes', { latestStatus: 'failed' }, 'text/plain'),
+          row(
+            'Contract',
+            {},
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          ),
+          row('First upload', { activeVersion: null, latestStatus: 'pending' }),
+        ]),
+    });
+    render(<DocumentsPage />);
+
+    await screen.findByRole('link', { name: 'Leave policy' });
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Name',
+      'File',
+      'Last updated',
+      'Status',
+    ]);
+    expect(screen.getByRole('link', { name: 'Leave policy' }).getAttribute('href')).toBe(
+      `/documents/${leave.id}`,
+    );
+    const cells = (title: string) =>
+      within(rowOf(title))
+        .getAllByRole('cell')
+        .map((c) => c.textContent);
+    expect(cells('Leave policy').slice(1, 3)).toEqual([
+      'PDF',
+      formatWhen('2026-11-02T09:30:00.000Z'),
+    ]);
+    expect(cells('Handbook')[1]).toBe('Markdown · processing…');
+    expect(cells('Notes')[1]).toBe('Text · failed');
+    expect(cells('Contract')[1]).toBe('Word');
+    expect(cells('First upload')[1]).toBe('processing…');
+    expect(
+      screen.getByText('Only enabled documents are used to answer your questions.'),
+    ).toBeTruthy();
+  });
+
+  it('shows an enabled row with Disable and Delete, a disabled one greyed with Enable', async () => {
+    stubApi({
+      'GET /api/documents': () =>
+        json([row('Leave policy'), row('Old memo', { state: 'disabled' })]),
+    });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    expect(within(rowOf('Leave policy')).getByText('Enabled')).toBeTruthy();
+    expect(rowOf('Leave policy').className).not.toContain('text-muted');
+    await openMenu('Leave policy');
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Disable', 'Delete']);
+    expect(items[1]?.className).toContain('text-danger');
+    await userEvent.keyboard('{Escape}');
+
+    expect(within(rowOf('Old memo')).getByText('Disabled')).toBeTruthy();
+    expect(rowOf('Old memo').className).toContain('text-muted');
+    await openMenu('Old memo');
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Enable',
+      'Delete',
+    ]);
+  });
+
+  it('disables a document, then refreshes the list', async () => {
+    const leave = row('Leave policy');
+    let state: DocumentSummary['state'] = 'active';
+    let patchBody: unknown;
+    const api = stubApi({
+      'GET /api/documents': () => json([{ ...leave, state }]),
+      [`PATCH /api/documents/${leave.id}`]: (init) => {
+        patchBody = JSON.parse(String(init?.body));
+        state = 'disabled';
+        return json(detail('Leave policy', undefined, { id: leave.id, state }));
+      },
+    });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Disable' }));
+    expect(patchBody).toEqual({ state: 'disabled' });
+    await waitFor(() => expect(within(rowOf('Leave policy')).getByText('Disabled')).toBeTruthy());
+    expect(api.calls('GET /api/documents')).toBe(2);
+  });
+
+  it('asks before deleting, then deletes the document once', async () => {
+    const leave = row('Leave policy');
+    let deleted = false;
+    const api = stubApi({
+      'GET /api/documents': () => json(deleted ? [] : [leave]),
+      [`DELETE /api/documents/${leave.id}`]: () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain(
+      "Delete Leave policy and all its files? This can't be undone.",
+    );
+    expect(within(dialog).getByText('Leave policy').tagName).toBe('EM');
+
+    await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Leave policy' })).toBeNull());
+    expect(api.calls(`DELETE /api/documents/${leave.id}`)).toBe(1);
+  });
+
+  it('sends nothing when the delete is cancelled', async () => {
+    const leave = row('Leave policy');
+    const api = stubApi({ 'GET /api/documents': () => json([leave]) });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.calls(`DELETE /api/documents/${leave.id}`)).toBe(0);
+    expect(screen.getByRole('link', { name: 'Leave policy' })).toBeTruthy();
+  });
+
+  it('invites a first upload when there are no documents', async () => {
+    stubApi({ 'GET /api/documents': () => json([]) });
+    render(<DocumentsPage />);
+    expect(await screen.findByText(/upload your first document/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload document' })).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('accepts every supported type and uploads a Markdown file as a new document', async () => {
+    let uploaded: FormDataEntryValue | null = null;
+    const api = stubApi({
+      'GET /api/documents': () => json(uploaded ? [row('notes.md')] : []),
+      'POST /api/documents': (init) => {
+        uploaded = (init?.body as FormData).get('file');
+        return json(detail('notes.md'));
+      },
+    });
+    render(<DocumentsPage />);
+    await screen.findByRole('button', { name: 'Upload document' });
+    expect(fileInput().accept).toBe(UPLOAD_ACCEPT);
+
+    await userEvent.upload(fileInput(), file('notes.md', ''));
+    await screen.findByRole('link', { name: 'notes.md' });
+    expect(api.calls('POST /api/documents')).toBe(1);
+    expect((uploaded as unknown as File).name).toBe('notes.md');
+    expect(fileInput().value).toBe('');
+  });
+});

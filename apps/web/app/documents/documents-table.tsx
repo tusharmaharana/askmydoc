@@ -1,0 +1,130 @@
+'use client';
+
+import type { DocumentSummary } from '@askmydoc/shared';
+import Link from 'next/link';
+import { useState } from 'react';
+import { deleteDocument, errorText, updateDocument } from '../api';
+import { formatWhen } from '../format';
+import { ActionMenu } from '../ui/action-menu';
+import { ConfirmDialog } from '../ui/confirm-dialog';
+import { Pill } from '../ui/pill';
+
+const FILE_TYPE: Record<string, string> = {
+  'application/pdf': 'PDF',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
+  'text/plain': 'Text',
+  'text/markdown': 'Markdown',
+};
+
+function fileText(document: DocumentSummary): string {
+  const mime = document.activeVersion?.mime;
+  const type = mime ? FILE_TYPE[mime] : undefined;
+  const status = document.latestStatus;
+  const progress =
+    status === 'pending' || status === 'processing'
+      ? 'processing…'
+      : status === 'failed'
+        ? 'failed'
+        : undefined;
+  return [type, progress].filter(Boolean).join(' · ');
+}
+
+export function DocumentsTable({
+  documents,
+  refresh,
+}: {
+  documents: DocumentSummary[];
+  refresh(): Promise<void>;
+}) {
+  const [deleting, setDeleting] = useState<DocumentSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function setState(document: DocumentSummary, state: DocumentSummary['state']) {
+    setError(null);
+    try {
+      await updateDocument(document.id, { state });
+      await refresh();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setError(null);
+    try {
+      await deleteDocument(deleting.id);
+      await refresh();
+    } catch (err) {
+      setError(errorText(err));
+    }
+    setDeleting(null);
+  }
+
+  return (
+    <>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <table className="mt-4 w-full border-collapse bg-sheet text-left text-sm">
+        <thead className="text-muted">
+          <tr className="border-b border-rule">
+            <th className="px-3 py-2 font-medium">Name</th>
+            <th className="px-3 py-2 font-medium">File</th>
+            <th className="px-3 py-2 font-medium">Last updated</th>
+            <th className="px-3 py-2 font-medium">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {documents.map((document) => {
+            const enabled = document.state === 'active';
+            return (
+              <tr
+                key={document.id}
+                className={`border-b border-rule ${enabled ? 'text-ink' : 'text-muted'}`}
+              >
+                <td className="px-3 py-2">
+                  <Link
+                    href={`/documents/${document.id}`}
+                    className="font-serif font-medium hover:underline"
+                  >
+                    {document.title}
+                  </Link>
+                </td>
+                <td className="px-3 py-2">{fileText(document)}</td>
+                <td className="px-3 py-2">{formatWhen(document.updatedAt)}</td>
+                <td className="flex items-center justify-between gap-2 px-3 py-2">
+                  <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
+                  <ActionMenu
+                    label={`Actions for ${document.title}`}
+                    items={[
+                      {
+                        label: enabled ? 'Disable' : 'Enable',
+                        onSelect: () => void setState(document, enabled ? 'disabled' : 'active'),
+                      },
+                      { label: 'Delete', danger: true, onSelect: () => setDeleting(document) },
+                    ]}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete document"
+        body={
+          <>
+            Delete <em>{deleting?.title}</em> and all its files? This can&apos;t be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
+    </>
+  );
+}
