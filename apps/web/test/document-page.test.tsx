@@ -2,9 +2,11 @@
 import type { DocumentDetail, VersionSummary } from '@askmydoc/shared';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Suspense } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FilesTable } from '../app/documents/[id]/files-table';
-import { useDocument } from '../app/use-document';
+import DocumentPage from '../app/documents/[id]/page';
+import { formatSize, formatWhen } from '../app/format';
 import { polyfillDialog } from './dialog';
 import { apiError, detail, json, stubApi, version } from './fake-api';
 
@@ -56,22 +58,13 @@ function leave(
   return detail(title, versions, { id: ID });
 }
 
-function FilesOfDocument() {
-  const { document, refresh } = useDocument(ID);
-  if (!document) return null;
-  return (
-    <FilesTable
-      documentId={ID}
-      versions={document.versions}
-      refresh={refresh}
-      onOpenFile={() => undefined}
-    />
-  );
-}
-
 async function renderPage() {
   await act(async () => {
-    render(<FilesOfDocument />);
+    render(
+      <Suspense>
+        <DocumentPage params={Promise.resolve({ id: ID })} />
+      </Suspense>,
+    );
   });
 }
 
@@ -83,7 +76,33 @@ async function openMenu(filename: string) {
   await userEvent.click(screen.getByRole('button', { name: `Actions for ${filename}` }));
 }
 
-describe('Files table', () => {
+describe('Document page', () => {
+  it('shows the title, the active-file line and each file in API order', async () => {
+    stubApi({ [`GET ${PATH}`]: () => json(leave([active, older, processing, failed])) });
+    await renderPage();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Leave policy' })).toBeTruthy();
+    expect(screen.getByText('Answers come from the active file')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'File',
+      'Size',
+      'Uploaded',
+      'Status',
+    ]);
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual([
+      'leave-2026.pdf',
+      'leave.txt',
+      'leave-draft.docx',
+      'scan.pdf',
+    ]);
+    const cells = within(rowOf('leave-2026.pdf'))
+      .getAllByRole('cell')
+      .map((c) => c.textContent);
+    expect(cells.slice(1, 3)).toEqual([formatSize(2048), formatWhen('2026-11-03T09:30:00.000Z')]);
+    expect(document.body.textContent).not.toMatch(/\bv\d+\b|version \d/i);
+  });
+
   it('labels files Active, Inactive, Processing… and Failed with a friendly reason', async () => {
     stubApi({ [`GET ${PATH}`]: () => json(leave([active, older, processing, failed])) });
     await renderPage();
@@ -212,6 +231,85 @@ describe('Files table', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       "That can't be done right now. Refresh and try again.",
     );
+  });
+
+  it('renames inline: Enter saves the new title', async () => {
+    let current = leave();
+    let patchBody: unknown;
+    const api = stubApi({
+      [`GET ${PATH}`]: () => json(current),
+      [`PATCH ${PATH}`]: (init) => {
+        patchBody = JSON.parse(String(init?.body));
+        current = leave(undefined, 'Leave rules');
+        return json(current);
+      },
+    });
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Leave policy' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: 'Title' });
+    expect((input as HTMLInputElement).value).toBe('Leave policy');
+    await userEvent.clear(input);
+    await userEvent.type(input, '  Leave rules {Enter}');
+    expect(await screen.findByRole('heading', { name: 'Leave rules' })).toBeTruthy();
+    expect(patchBody).toEqual({ title: 'Leave rules' });
+    expect(api.calls(`PATCH ${PATH}`)).toBe(1);
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+  });
+
+  it('cancels a rename with Esc and never sends a blank title', async () => {
+    const api = stubApi({ [`GET ${PATH}`]: () => json(leave()) });
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Leave policy' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' draft{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Leave policy' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: 'Title' });
+    await userEvent.clear(input);
+    await userEvent.type(input, '   {Enter}');
+    expect(api.calls(`PATCH ${PATH}`)).toBe(0);
+  });
+
+  it('uploads a new version of this document', async () => {
+    let current = leave();
+    let uploaded: FormDataEntryValue | null = null;
+    const api = stubApi({
+      [`GET ${PATH}`]: () => json(current),
+      [`POST ${PATH}/versions`]: (init) => {
+        uploaded = (init?.body as FormData).get('file');
+        current = leave([active, older, { ...processing, filename: 'leave-2027.pdf' }]);
+        return json(current);
+      },
+    });
+    await renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload new version' }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File(['x'], 'leave-2027.pdf', { type: 'application/pdf' }));
+
+    expect(await screen.findByRole('button', { name: 'leave-2027.pdf' })).toBeTruthy();
+    expect(api.calls(`POST ${PATH}/versions`)).toBe(1);
+    expect((uploaded as unknown as File).name).toBe('leave-2027.pdf');
+  });
+
+  it('says the document does not exist on a 404', async () => {
+    stubApi({ [`GET ${PATH}`]: () => apiError(404, 'not_found') });
+    await renderPage();
+    expect(await screen.findByText("This document doesn't exist")).toBeTruthy();
+    expect(screen.getByRole('link', { name: /documents/i }).getAttribute('href')).toBe(
+      '/documents',
+    );
+  });
+
+  it('says the document could not be loaded on other errors', async () => {
+    stubApi({ [`GET ${PATH}`]: () => apiError(500, 'internal') });
+    await renderPage();
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not load this document.');
   });
 });
 
