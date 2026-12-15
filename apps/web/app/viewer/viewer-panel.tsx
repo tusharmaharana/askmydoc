@@ -31,14 +31,14 @@ function Renderer({ mime, ...props }: RendererProps & { mime: string }) {
   }
   if (mime === 'application/pdf') return <PdfView {...props} />;
   if (mime === DOCX_MIME) return <DocxView {...props} />;
-  return <Note>Preview not available yet</Note>;
+  return <Note>Preview not available for this file type.</Note>;
 }
 
 type Loaded =
   | { kind: 'loading' }
   | { kind: 'deleted' }
   | { kind: 'failed' }
-  | { kind: 'found'; document: DocumentDetail; version: VersionSummary; file: Blob | null };
+  | { kind: 'found'; document: DocumentDetail; version: VersionSummary; file: Blob };
 
 const isNotFound = (err: unknown) => err instanceof ApiRequestError && err.code === 'not_found';
 
@@ -69,9 +69,8 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
         const file = await fetchVersionFile(target.documentId, target.versionId);
         settle({ kind: 'found', document, version, file });
       } catch (err) {
-        settle(
-          isNotFound(err) ? { kind: 'found', document, version, file: null } : { kind: 'failed' },
-        );
+        // The version can be deleted between the two requests.
+        settle(isNotFound(err) ? { kind: 'deleted' } : { kind: 'failed' });
       }
     })();
     return () => {
@@ -113,8 +112,7 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
         {loaded.kind === 'loading' && <Note>Loading…</Note>}
         {loaded.kind === 'deleted' && <Note>This file has been deleted.</Note>}
         {loaded.kind === 'failed' && <Note>Could not load this file.</Note>}
-        {loaded.kind === 'found' && !loaded.file && <Note>Preview not available yet</Note>}
-        {loaded.kind === 'found' && loaded.file && (
+        {loaded.kind === 'found' && (
           <Suspense fallback={<Note>Loading…</Note>}>
             <Renderer
               mime={loaded.version.mime}

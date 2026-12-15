@@ -88,7 +88,7 @@ Success: a first-time user can sign in, upload a PDF/DOCX/TXT/MD file, watch it 
 - File deleted since the answer: the viewer reads `GET /api/documents/:id` first; if the document or the version is missing it shows "This file has been deleted." and does not request the file. (Builder's call, settled in review.)
 - Quote matching on every type: normalise whitespace, ligatures and line-break hyphenation. For a PDF, search the cited page first (citation pages are LlamaParse's 1-based physical page numbers, the same as pdf.js); if not found there, search the other pages and jump to the first match; if still not found, show the cited page with the "Couldn't mark the exact passage" note. For DOCX/TXT/MD, highlight the first match (TXT/MD are one page; DOCX page numbers aren't physical). (Builder's call, settled in review.)
 - Document text is untrusted (rule 3): the viewer never executes content from files (no raw HTML in Markdown, DOCX rendered without scripts, links open nothing automatically).
-- Until #162 lands, the viewer is built and tested against a stubbed file route; in the running app, when the version exists in the document detail but the file route returns 404, it shows "Preview not available yet". Track E does not touch the API or the contract.
+- A 404 from the file route (the version was deleted after the document detail loaded) shows "This file has been deleted.", like a version missing from the detail. A mime type with no renderer shows "Preview not available for this file type." Track E does not touch the API or the contract.
 - Any other error from the file route (or from reading the document) shows "Could not load this file." (Builder's call, settled in review.)
 
 ### What's coming (`/coming`)

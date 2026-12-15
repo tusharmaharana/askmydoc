@@ -141,10 +141,10 @@ describe('Viewer', () => {
     expect(api.calls(`GET ${FILE_PATH}`)).toBe(0);
   });
 
-  it('shows Preview not available yet when the file route answers 404', async () => {
+  it('says the file has been deleted when the file route answers 404', async () => {
     signedIn({ [`GET ${FILE_PATH}`]: () => apiError(404, 'not_found') });
     await citeFromAsk();
-    expect(await within(await viewer()).findByText('Preview not available yet')).toBeTruthy();
+    expect(await within(await viewer()).findByText('This file has been deleted.')).toBeTruthy();
   });
 
   it('closes with the ✕ button and with Esc', async () => {
