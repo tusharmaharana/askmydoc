@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Answer } from './answer';
 import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
@@ -33,6 +33,15 @@ function TurnView({ turn }: { turn: Turn }) {
 export default function AskPage() {
   const { turns, busy, ask } = useConversation();
   const [question, setQuestion] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const wasBusy = useRef(busy);
+
+  // The input is disabled while a question is answered, which drops focus; it is given back
+  // so the next question can be typed straight away.
+  useEffect(() => {
+    if (wasBusy.current && !busy) input.current?.focus();
+    wasBusy.current = busy;
+  }, [busy]);
 
   function handleAsk(event: FormEvent) {
     event.preventDefault();
@@ -55,6 +64,7 @@ export default function AskPage() {
           Ask a question
         </label>
         <input
+          ref={input}
           id="question"
           className="flex-1 rounded-md border border-rule bg-sheet px-3 py-2 disabled:opacity-60"
           placeholder="Ask a question about your documents"

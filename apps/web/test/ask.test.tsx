@@ -98,6 +98,18 @@ describe('Ask page', () => {
     );
   });
 
+  it('returns focus to the input when the answer arrives', async () => {
+    const reply = deferred();
+    signedIn(() => reply.promise);
+    askPage();
+    await ask('How much leave do I get?');
+    const input = screen.getByRole('textbox', { name: 'Ask a question' });
+    expect(document.activeElement).not.toBe(input);
+    reply.resolve(json(twoSources));
+    await screen.findByText(twoSources.answer);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
   it('does not send a blank question', async () => {
     const api = signedIn(() => json(answer));
     askPage();
