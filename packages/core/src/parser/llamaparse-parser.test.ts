@@ -133,6 +133,19 @@ describe('LlamaParseParser', () => {
     expect(JSON.stringify(configuration)).not.toMatch(/prompt|instruction|webhook/i);
   });
 
+  it('asks for markdown pipe tables, since the chunker and quote check do not read HTML tables', async () => {
+    const { parser, server } = await serve({});
+    await parser.parse(Buffer.from('%PDF-x'), PDF, 'brief.pdf');
+    const upload = server.requests.find((r) => r.path === '/api/v2/parse/upload');
+    const configuration = JSON.parse(upload!.fields!.configuration!) as {
+      output_options?: { markdown?: { tables?: Record<string, unknown> } };
+    };
+    expect(configuration.output_options?.markdown?.tables).toEqual({
+      output_tables_as_markdown: true,
+      merge_continued_tables: true,
+    });
+  });
+
   it.each([
     [PDF, 'Tax return 2025.PDF', 'document.pdf'],
     [PDF, 'Smith family.Jan 2026', 'document.pdf'],
