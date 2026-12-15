@@ -14,7 +14,9 @@ import {
   listDocuments,
   onUnauthorized,
   refusalText,
+  signIn,
   signOut,
+  signUp,
   updateDocument,
 } from '../app/api';
 import { answer, apiError, detail, doc, json, me, stubApi, version } from './fake-api';
@@ -155,6 +157,40 @@ describe('api client', () => {
       [`GET /api/documents/${DOC}/versions/${VER}/file`]: () => apiError(404, 'not_found'),
     });
     expect(await rejection(fetchVersionFile(DOC, VER))).toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('password sign-in', () => {
+  const credentials = { email: 'ann@example.com', password: 'correct horse' };
+
+  it('posts the credentials as JSON to signup and login', async () => {
+    const { fetchMock } = stubApi({
+      'POST /api/auth/signup': () => new Response(null, { status: 204 }),
+      'POST /api/auth/login': () => new Response(null, { status: 204 }),
+    });
+    await expect(signUp(credentials)).resolves.toBeUndefined();
+    await expect(signIn(credentials)).resolves.toBeUndefined();
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.body).toBe(JSON.stringify(credentials));
+      expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+    }
+  });
+
+  it('rejects wrong credentials without telling unauthorized listeners', async () => {
+    const listener = vi.fn();
+    const off = onUnauthorized(listener);
+    stubApi({ 'POST /api/auth/login': () => apiError(401, 'unauthorized') });
+    expect(await rejection(signIn(credentials))).toMatchObject({
+      code: 'unauthorized',
+      status: 401,
+    });
+    expect(listener).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('rejects a taken email on signup with conflict', async () => {
+    stubApi({ 'POST /api/auth/signup': () => apiError(409, 'conflict') });
+    expect(await rejection(signUp(credentials))).toMatchObject({ code: 'conflict', status: 409 });
   });
 });
 

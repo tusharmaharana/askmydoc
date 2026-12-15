@@ -6,6 +6,7 @@ import {
   Me,
   type DocumentState,
   type ErrorCode,
+  type PasswordCredentials,
 } from '@askmydoc/shared';
 
 export class ApiRequestError extends Error {
@@ -75,6 +76,15 @@ export async function fetchMe(): Promise<Me | null> {
     if (err instanceof ApiRequestError && err.code === 'unauthorized') return null;
     throw err;
   }
+}
+
+// A 401 here means wrong credentials, not a lost session, so listeners aren't told.
+export async function signUp(credentials: PasswordCredentials): Promise<void> {
+  await send('/api/auth/signup', jsonBody('POST', credentials), false);
+}
+
+export async function signIn(credentials: PasswordCredentials): Promise<void> {
+  await send('/api/auth/login', jsonBody('POST', credentials), false);
 }
 
 export async function signOut(): Promise<void> {
