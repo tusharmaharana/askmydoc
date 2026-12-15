@@ -75,6 +75,7 @@ describe('POST /api/auth/signup', () => {
     ['a 7-character password', { email: 'ann@x.com', password: '1234567' }],
     ['a 129-character password', { email: 'ann@x.com', password: 'p'.repeat(129) }],
     ['an invalid email', { email: 'not-an-email', password: PASSWORD }],
+    ['a 255-character email', { email: `${'a'.repeat(249)}@x.com`, password: PASSWORD }],
     ['a missing body', {}],
   ])('answers 400 validation on %s and creates no user', async (_, body) => {
     const res = await post(app(), 'signup', body);

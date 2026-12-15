@@ -8,9 +8,10 @@ import { INPUT } from './ui/input';
 type Mode = 'signIn' | 'signUp';
 
 function formError(err: unknown): string {
-  const code = err instanceof ApiRequestError ? err.code : undefined;
-  if (code === 'unauthorized') return 'Email or password is incorrect.';
-  if (code === 'conflict') return "That email can't be used. Try signing in.";
+  // By status, not code: a 403 from the Origin check also carries `unauthorized`.
+  const status = err instanceof ApiRequestError ? err.status : undefined;
+  if (status === 401) return 'Email or password is incorrect.';
+  if (status === 409) return "That email can't be used. Try signing in.";
   return errorText(err);
 }
 

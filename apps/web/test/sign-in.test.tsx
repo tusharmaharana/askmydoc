@@ -71,6 +71,15 @@ describe('SignIn', () => {
     );
   });
 
+  it('does not blame the credentials for a forbidden request', async () => {
+    stubApi({ 'POST /api/auth/login': () => apiError(403, 'unauthorized') });
+    render(<SignIn />);
+    await submit('Sign in');
+    expect((await screen.findByRole('alert')).textContent).not.toBe(
+      'Email or password is incorrect.',
+    );
+  });
+
   it('disables the button while the request is pending', async () => {
     stubApi({ 'POST /api/auth/login': () => new Promise<Response>(() => undefined) });
     render(<SignIn />);

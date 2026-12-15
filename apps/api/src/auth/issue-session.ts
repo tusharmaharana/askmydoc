@@ -9,7 +9,6 @@ import {
   sessionIdFor,
 } from './session';
 
-/** Signs `userId` in on this browser: rotates its session, sweeps expired ones, sets the cookie. */
 export async function issueSession(
   req: Request,
   res: Response,

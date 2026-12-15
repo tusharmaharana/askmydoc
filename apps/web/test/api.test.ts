@@ -170,6 +170,11 @@ describe('password sign-in', () => {
     });
     await expect(signUp(credentials)).resolves.toBeUndefined();
     await expect(signIn(credentials)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      '/api/auth/signup',
+      '/api/auth/login',
+    ]);
     for (const [, init] of fetchMock.mock.calls) {
       expect(init?.body).toBe(JSON.stringify(credentials));
       expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
