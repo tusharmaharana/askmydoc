@@ -71,8 +71,8 @@ describe('answerQuestion', () => {
   });
 
   it('refuses with no_evidence when the best similarity is below MIN_SCORE', async () => {
-    expect(MIN_SCORE).toBe(0.5);
-    const { ask, script } = setup({ bestSimilarity: 0.49 });
+    expect(MIN_SCORE).toBe(0.35);
+    const { ask, script } = setup({ bestSimilarity: 0.34 });
     expect(await ask()).toEqual(refusal('no_evidence'));
     expect(script).not.toHaveBeenCalled();
   });
@@ -94,6 +94,13 @@ describe('answerQuestion', () => {
     const { ask, script } = setup({ hits: [keywordHit], bestSimilarity: 0.2 });
     expect(await ask()).toEqual(refusal('no_evidence'));
     expect(script).not.toHaveBeenCalled();
+  });
+
+  // 0.371 is a real answerable question ("What is the deadline?") that 0.5 refused (#235).
+  it('asks the model for an answerable question scoring 0.371', async () => {
+    const { ask, script } = setup({ bestSimilarity: 0.371 });
+    await ask();
+    expect(script).toHaveBeenCalledTimes(1);
   });
 
   it('asks the model when the best similarity is exactly MIN_SCORE', async () => {
