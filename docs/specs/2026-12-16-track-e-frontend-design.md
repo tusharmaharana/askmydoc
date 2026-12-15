@@ -81,7 +81,7 @@ Success: a first-time user can sign in, upload a PDF/DOCX/TXT/MD file, watch it 
 - Opens with `{ documentId, versionId, page?, quote? }`. Fetches `GET /api/documents/:id` (for title, filename, upload date) and the original file from the route in **#162** (`GET /api/documents/:id/versions/:vid/file`).
 - Header: document title, filename, "uploaded <date>", and for PDFs "page N of M"; ✕ closes.
 - Rendering per type (all in the browser, loaded lazily when the viewer first opens):
-  - **PDF**: `pdfjs-dist`. Render the cited page (with prev/next page controls); find the quote in that page's text layer, normalising whitespace, ligatures and hyphenation, and highlight the matching span(s). If not found on that page, show the page without a highlight and a note "Couldn't mark the exact passage on this page".
+  - **PDF**: `pdfjs-dist`. All pages in one scrolling column, each drawn as it nears the screen; open scrolled to the cited page, and the header's "page N of M" follows the page most in view (no page buttons); find the quote in that page's text layer, normalising whitespace, ligatures and hyphenation, and highlight the matching span(s). If not found on that page, show the page without a highlight and a note "Couldn't mark the exact passage on this page".
   - **DOCX**: `docx-preview` renders to HTML; highlight the first normalised match of the quote and scroll to it. No page numbers (the citation's page is not meaningful here).
   - **TXT**: shown as preformatted text; highlight and scroll to the match.
   - **MD**: rendered as Markdown (sanitised, no raw HTML); highlight and scroll to the match.

@@ -2,7 +2,7 @@
 import type { AskResponse } from '@askmydoc/shared';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../app/app-shell';
 import AskPage from '../app/ask/page';
 import PdfView from '../app/viewer/pdf-view';
@@ -74,47 +74,90 @@ afterEach(() => {
 const blob = () => new Blob(['%PDF-1.7'], { type: 'application/pdf' });
 const NOTE = "Couldn't mark the exact passage on this page";
 
-async function shownPage(container: HTMLElement) {
-  await screen.findByRole('button', { name: 'Next page' });
-  const layer = container.querySelector('.textLayer');
-  await vi.waitFor(() => expect(layer?.textContent).not.toBe(''));
-  return layer?.textContent ?? '';
+// pdf.js pages are drawn as they scroll into view; jsdom has no IntersectionObserver, so the
+// viewer draws them all, which lets each test read any page.
+function pageLayer(container: HTMLElement, n: number) {
+  return container.querySelector(`[data-page="${n}"] .textLayer`);
 }
 
+async function shownPages(container: HTMLElement, count = PAGES.length) {
+  await vi.waitFor(() => {
+    for (let n = 1; n <= count; n += 1) expect(pageLayer(container, n)?.textContent).toBeTruthy();
+  });
+}
+
+function markedPage(container: HTMLElement) {
+  return container
+    .querySelector('mark[data-quote]')
+    ?.closest('[data-page]')
+    ?.getAttribute('data-page');
+}
+
+const scrolled: Element[] = [];
+beforeEach(() => {
+  scrolled.length = 0;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+});
+
 describe('PdfView', () => {
-  it('opens on the cited page and marks the quote there', async () => {
+  it('shows every page in one scrolling column, with no page buttons', async () => {
     fakePdf();
-    const { container } = render(
-      <PdfView blob={blob()} page={2} quote="Clean and lubricate the chain every 300 km." />,
-    );
-    await vi.waitFor(() => expect(container.querySelector('mark[data-quote]')).not.toBeNull());
-    expect(await shownPage(container)).toContain('Clean and lubricate');
-    const marked = [...container.querySelectorAll('mark[data-quote]')].map((m) => m.textContent);
-    expect(marked.join('')).toBe('Clean and lubricate\nthe chain every 300 km.');
-    expect(screen.queryByText(NOTE)).toBeNull();
+    const { container } = render(<PdfView blob={blob()} />);
+    await shownPages(container);
+    expect(container.querySelectorAll('[data-page]')).toHaveLength(3);
+    expect(pageLayer(container, 3)?.textContent).toContain('Tyre pressure matters.');
+    expect(screen.queryByRole('button', { name: /page/i })).toBeNull();
   });
 
-  it('jumps to the first other page that has the quote and marks it', async () => {
+  it('scrolls to the cited page and marks the quote there', async () => {
     fakePdf();
     const onPageChange = vi.fn();
     const { container } = render(
-      <PdfView blob={blob()} page={2} quote="Pump the tyres to 4 bar" onPageChange={onPageChange} />,
+      <PdfView
+        blob={blob()}
+        page={2}
+        quote="Clean and lubricate the chain every 300 km."
+        onPageChange={onPageChange}
+      />,
     );
-    await vi.waitFor(() => expect(container.querySelector('mark[data-quote]')).not.toBeNull());
-    expect(await shownPage(container)).toContain('Tyre pressure matters.');
+    await vi.waitFor(() => expect(markedPage(container)).toBe('2'));
+    const marked = [...container.querySelectorAll('mark[data-quote]')].map((m) => m.textContent);
+    expect(marked.join('')).toBe('Clean and lubricate\nthe chain every 300 km.');
+    expect(scrolled).toContain(container.querySelector('mark[data-quote]'));
+    expect(onPageChange).toHaveBeenLastCalledWith(2);
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it('marks the first other page that has the quote and scrolls to it', async () => {
+    fakePdf();
+    const onPageChange = vi.fn();
+    const { container } = render(
+      <PdfView
+        blob={blob()}
+        page={2}
+        quote="Pump the tyres to 4 bar"
+        onPageChange={onPageChange}
+      />,
+    );
+    await vi.waitFor(() => expect(markedPage(container)).toBe('3'));
+    expect(scrolled).toContain(container.querySelector('mark[data-quote]'));
     expect(onPageChange).toHaveBeenLastCalledWith(3);
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
-  it('stays on the cited page with a note when the quote is nowhere', async () => {
+  it('keeps the cited page in view with a note when the quote is nowhere', async () => {
     fakePdf();
-    const { container } = render(<PdfView blob={blob()} page={2} quote="Replace the brake pads." />);
+    const { container } = render(
+      <PdfView blob={blob()} page={2} quote="Replace the brake pads." />,
+    );
     expect(await screen.findByText(NOTE)).toBeTruthy();
-    expect(await shownPage(container)).toContain('Clean and lubricate');
     expect(container.querySelector('mark')).toBeNull();
+    expect(scrolled).toContain(container.querySelector('[data-page="2"]'));
   });
 
-  it('jumps to the first match in page order when the quote is on pages 1 and 3', async () => {
+  it('marks the first match in page order when the quote is on pages 1 and 3', async () => {
     const pages = [
       [{ str: 'Check the tyres weekly.', hasEOL: false }],
       [{ str: 'Nothing about tyres here.', hasEOL: false }],
@@ -122,46 +165,28 @@ describe('PdfView', () => {
     ];
     fakePdf(pages);
     const { container } = render(<PdfView blob={blob()} page={2} quote="check the tyres weekly" />);
-    await vi.waitFor(() => expect(container.querySelector('mark[data-quote]')).not.toBeNull());
-    expect(container.querySelector('.textLayer')?.textContent).toBe('Check the tyres weekly.');
+    await vi.waitFor(() => expect(markedPage(container)).toBe('1'));
+    expect(container.querySelectorAll('mark[data-quote]').length).toBeGreaterThan(0);
+    expect(pageLayer(container, 3)?.querySelector('mark')).toBeNull();
   });
 
-  it('keeps the note when pages are turned while the search runs', async () => {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    fakePdf(PAGES, (n) => (n === 1 ? held : Promise.resolve()));
-    const { container } = render(<PdfView blob={blob()} page={2} quote="Replace the brake pads." />);
-    expect(await shownPage(container)).toContain('Clean and lubricate');
-    await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    await vi.waitFor(() =>
-      expect(container.querySelector('.textLayer')?.textContent).toContain('Tyre pressure'),
-    );
-    release();
-    await userEvent.click(screen.getByRole('button', { name: 'Previous page' }));
-    expect(await screen.findByText(NOTE)).toBeTruthy();
-    expect(container.querySelector('.textLayer')?.textContent).toContain('Clean and lubricate');
-  });
-
-  it('keeps the cited page with the note when searching other pages fails', async () => {
+  it('shows the note when searching other pages fails', async () => {
     fakePdf(PAGES, async (n) => {
       if (n === 1) throw new Error('Bad XRef entry');
     });
-    const { container } = render(<PdfView blob={blob()} page={2} quote="Replace the brake pads." />);
+    render(<PdfView blob={blob()} page={2} quote="Replace the brake pads." />);
     expect(await screen.findByText(NOTE)).toBeTruthy();
-    expect(container.querySelector('.textLayer')?.textContent).toContain('Clean and lubricate');
     expect(screen.queryByText('Could not load this file.')).toBeNull();
   });
 
-  it('opens on page 1 with no mark when there is no quote', async () => {
+  it('starts at page 1 with no mark when there is no quote', async () => {
     fakePdf();
     const onPageCount = vi.fn();
     const onPageChange = vi.fn();
     const { container } = render(
       <PdfView blob={blob()} onPageCount={onPageCount} onPageChange={onPageChange} />,
     );
-    expect(await shownPage(container)).toContain('Chain care basics.');
+    await shownPages(container);
     expect(container.querySelector('mark')).toBeNull();
     expect(onPageCount).toHaveBeenCalledWith(3);
     expect(onPageChange).toHaveBeenLastCalledWith(1);
@@ -170,32 +195,17 @@ describe('PdfView', () => {
 
   it('clamps a cited page beyond the end to the last page', async () => {
     fakePdf();
-    const { container } = render(<PdfView blob={blob()} page={9} />);
-    expect(await shownPage(container)).toContain('Tyre pressure matters.');
-  });
-
-  it('turns pages with previous and next, stopping at both ends', async () => {
-    fakePdf();
-    const { container } = render(<PdfView blob={blob()} page={3} />);
-    expect(await shownPage(container)).toContain('Tyre pressure');
-    const next = screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement;
-    const prev = screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-    await userEvent.click(prev);
-    await vi.waitFor(() =>
-      expect(container.querySelector('.textLayer')?.textContent).toContain('Clean and'),
-    );
-    await userEvent.click(prev);
-    await vi.waitFor(() =>
-      expect(container.querySelector('.textLayer')?.textContent).toContain('Chain care basics.'),
-    );
-    expect(prev.disabled).toBe(true);
+    const onPageChange = vi.fn();
+    const { container } = render(<PdfView blob={blob()} page={9} onPageChange={onPageChange} />);
+    await shownPages(container);
+    expect(onPageChange).toHaveBeenLastCalledWith(3);
+    expect(scrolled).toContain(container.querySelector('[data-page="3"]'));
   });
 
   it('loads with XFA off and renders no links', async () => {
     fakePdf();
     const { container } = render(<PdfView blob={blob()} />);
-    await shownPage(container);
+    await shownPages(container);
     expect(pdfjs.options[0]).toMatchObject({ enableXfa: false });
     expect(container.querySelector('a')).toBeNull();
   });
@@ -229,7 +239,7 @@ describe('Viewer with a PDF', () => {
     ],
   };
 
-  it('shows page N of M in the header and follows the page buttons', async () => {
+  it('shows page N of M in the header', async () => {
     fakePdf();
     stubApi({
       'GET /api/auth/me': () => json(me),
@@ -238,9 +248,13 @@ describe('Viewer with a PDF', () => {
       'POST /api/ask': () => json(reply),
       [`GET ${DOC_PATH}`]: () =>
         json(
-          detail('Bike care', [version({ id: VID, filename: 'bike.pdf', mime: 'application/pdf' })], {
-            id: DOC_ID,
-          }),
+          detail(
+            'Bike care',
+            [version({ id: VID, filename: 'bike.pdf', mime: 'application/pdf' })],
+            {
+              id: DOC_ID,
+            },
+          ),
         ),
       [`GET ${DOC_PATH}/versions/${VID}/file`]: () =>
         new Response('%PDF-1.7', { headers: { 'content-type': 'application/pdf' } }),
@@ -255,9 +269,6 @@ describe('Viewer with a PDF', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Source 1/ }));
     const panel = within(await screen.findByRole('complementary', { name: 'Viewer' }));
     expect(await panel.findByText('page 2 of 3')).toBeTruthy();
-    await userEvent.click(panel.getByRole('button', { name: 'Next page' }));
-    expect(await panel.findByText('page 3 of 3')).toBeTruthy();
-    await userEvent.click(panel.getByRole('button', { name: 'Previous page' }));
-    expect(await panel.findByText('page 2 of 3')).toBeTruthy();
+    expect(panel.queryByRole('button', { name: /page/i })).toBeNull();
   });
 });
