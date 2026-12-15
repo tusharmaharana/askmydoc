@@ -32,11 +32,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// The document is shown inside a shadow root on the viewer's host element.
 async function shown(quote?: string) {
   const view = render(<DocxView blob={BLOB} quote={quote} />);
-  await waitFor(() => expect(view.container.querySelector('p')).toBeTruthy());
-  return view.container;
+  await waitFor(() => expect(host(view.container)?.shadowRoot?.querySelector('p')).toBeTruthy());
+  return host(view.container)?.shadowRoot as ShadowRoot;
 }
+
+const host = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-docx-host]');
 
 describe('DocxView', () => {
   it('marks the quote after removing scripts and event handlers', async () => {
@@ -122,6 +125,66 @@ describe('DocxView', () => {
     expect(style).not.toContain('evil.test');
   });
 
+  it("keeps the file's styles inside the viewer", async () => {
+    renders(
+      '<style>:root { --docx-accent-color: #123456 }' +
+        'p { color: #000 }body { display: none }.overlay { position: fixed; inset: 0 }</style>' +
+        '<p class="overlay">Text</p>',
+    );
+    const shadow = await shown();
+    expect(document.querySelectorAll('style')).toHaveLength(0);
+    const pageRules = Array.from(document.styleSheets).flatMap((s) =>
+      Array.from(s.cssRules, (r) => r.cssText),
+    );
+    expect(pageRules.join('\n')).not.toContain('display: none');
+    const css = Array.from(shadow.querySelectorAll('style'), (s) => s.textContent).join('\n');
+    expect(css).toContain('display: none');
+    expect(css).toContain(':host');
+    expect(css).not.toContain(':root');
+    expect(host(document.body)?.className).toMatch(/contain-layout/);
+    expect(host(document.body)?.className).toMatch(/contain-paint/);
+  });
+
+  it('styles the marked quote inside the viewer', async () => {
+    renders(`<p>${QUOTE}</p>`);
+    const shadow = await shown(QUOTE);
+    const css = Array.from(shadow.querySelectorAll('style'), (s) => s.textContent).join('\n');
+    expect(css).toMatch(/mark\[data-quote\][^}]*#EFE45A/i);
+  });
+
+  it('marks the quote in the text, not in a stylesheet that repeats it', async () => {
+    renders(`<style>p { font-family: "${QUOTE}" }</style><p>${QUOTE}</p>`);
+    const shadow = await shown(QUOTE);
+    const mark = shadow.querySelector('mark[data-quote]');
+    expect(mark?.parentElement?.tagName).toBe('P');
+    expect(shadow.querySelector('style mark')).toBeNull();
+  });
+
+  it('drops CSS-escaped URLs from SVG paint attributes', async () => {
+    renders(
+      '<p>Text</p><svg><rect id="escaped" fill="u\\72l(https://evil.test/f#p)" ' +
+        'stroke="\\75rl(https://evil.test/s#p)"></rect>' +
+        '<rect id="plain" fill="#ff0000" stroke="red" stroke-width="2"></rect></svg>',
+    );
+    const shadow = await shown();
+    expect(shadow.querySelector('#escaped')?.hasAttribute('fill')).toBe(false);
+    expect(shadow.querySelector('#escaped')?.hasAttribute('stroke')).toBe(false);
+    expect(shadow.querySelector('#plain')?.getAttribute('fill')).toBe('#ff0000');
+    expect(shadow.querySelector('#plain')?.getAttribute('stroke')).toBe('red');
+    expect(shadow.querySelector('#plain')?.getAttribute('stroke-width')).toBe('2');
+  });
+
+  it('drops remote background attributes and makes image-map areas inert', async () => {
+    renders(
+      '<p>Text</p><table id="t" background="https://evil.test/bg.png"><tr><td>x</td></tr></table>' +
+        '<map name="m"><area id="area" href="https://evil.test" target="_blank"></map>',
+    );
+    const shadow = await shown();
+    expect(shadow.querySelector('#t')?.hasAttribute('background')).toBe(false);
+    expect(shadow.querySelector('#area')?.hasAttribute('href')).toBe(false);
+    expect(shadow.querySelector('#area')?.hasAttribute('target')).toBe(false);
+  });
+
   it('says the file could not be loaded when rendering fails', async () => {
     docx.renderAsync.mockRejectedValue(new Error('not a docx'));
     render(<DocxView blob={BLOB} quote={QUOTE} />);
@@ -173,7 +236,9 @@ describe('Viewer with a DOCX file', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }));
     await userEvent.click(await screen.findByRole('button', { name: /^Source 1/ }));
     const panel = await screen.findByRole('complementary', { name: 'Viewer' });
-    await waitFor(() => expect(panel.querySelector('mark[data-quote]')?.textContent).toBe(QUOTE));
+    await waitFor(() =>
+      expect(host(panel)?.shadowRoot?.querySelector('mark[data-quote]')?.textContent).toBe(QUOTE),
+    );
     expect(within(panel).getByText('leave.docx')).toBeTruthy();
     expect(within(panel).queryByText(/page \d+ of/)).toBeNull();
   });
