@@ -21,12 +21,16 @@ export type RendererProps = {
 
 const TextView = lazy(() => import('./text-view'));
 const PdfView = lazy(() => import('./pdf-view'));
+const DocxView = lazy(() => import('./docx-view'));
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 function Renderer({ mime, ...props }: RendererProps & { mime: string }) {
   if (mime === 'text/plain' || mime === 'text/markdown') {
     return <TextView {...props} markdown={mime === 'text/markdown'} />;
   }
   if (mime === 'application/pdf') return <PdfView {...props} />;
+  if (mime === DOCX_MIME) return <DocxView {...props} />;
   return <Note>Preview not available yet</Note>;
 }
 
