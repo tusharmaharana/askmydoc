@@ -20,7 +20,7 @@ export default function DocumentsPage() {
     <PageLayout
       title="Documents"
       subtitle="Only enabled documents are used to answer your questions."
-      actions={!empty && <UploadButton label="Upload document" onUpload={upload} />}
+      actions={!empty && <UploadButton label="Upload" onUpload={upload} />}
       aside={!empty && UPLOAD_HINT}
     >
       <div className="px-8 py-6">
@@ -36,7 +36,7 @@ export default function DocumentsPage() {
               PDF, Word (.docx), text or Markdown, up to 20 MB.
             </p>
             <div className="mt-4 flex justify-center">
-              <UploadButton label="Upload document" onUpload={upload} />
+              <UploadButton label="Upload" onUpload={upload} />
             </div>
           </div>
         )}

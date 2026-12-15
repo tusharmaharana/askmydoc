@@ -43,7 +43,7 @@ export function PageHeader({ title, subtitle, back, actions, aside }: HeaderProp
   return (
     <header className={`${HEADER_BAR} border-b border-rule px-8`}>
       <div className="min-w-0 flex-1">
-        <div className="flex h-9 items-center gap-3">
+        <div className="flex h-10 items-center gap-3">
           {back && (
             <Link
               href={back.href}

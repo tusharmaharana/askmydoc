@@ -34,7 +34,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       title={document?.title ?? ''}
       subtitle={document ? 'Answers come from the active file' : undefined}
       back={BACK}
-      actions={document && <UploadButton label="Upload new version" onUpload={upload} />}
+      actions={document && <UploadButton label="Upload" onUpload={upload} />}
       aside={document && UPLOAD_HINT}
     >
       <div className="px-8 py-6">

@@ -1,8 +1,11 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BUTTON } from '../app/ui/button';
-import { CLICKABLE_ROW, TABLE_HEAD } from '../app/ui/clickable-row';
+import { BUTTON, CONTROL } from '../app/ui/button';
+import { INPUT } from '../app/ui/input';
+import { TABLE, TD, TH } from '../app/ui/table';
+import { CLICKABLE_ROW } from '../app/ui/clickable-row';
+import { TABLE_HEAD } from '../app/ui/table';
 
 const APP = join(__dirname, '../app');
 
@@ -81,9 +84,26 @@ describe('design scale', () => {
     expect(readFileSync(join(APP, 'globals.css'), 'utf8')).not.toContain('--font-serif');
   });
 
+  it('gives every control one height and every box one corner radius', () => {
+    expect(CONTROL).toBe('h-10 rounded-lg');
+    expect(INPUT).toContain(CONTROL);
+    expect(TABLE).toMatch(/\brounded-lg\b/);
+    expect(TH).toMatch(/\bh-10\b/);
+    expect(TD).toMatch(/\bh-12\b/);
+    // No other heights or radii set ad hoc on controls.
+    const adHoc = /\b(?:rounded-(?:sm|md|xl)|h-9)\b/;
+    const offenders = sources(APP).filter((file) => adHoc.test(readFileSync(file, 'utf8')));
+    expect(offenders.map((file) => file.slice(APP.length + 1))).toEqual([]);
+  });
+
+  it('shows input focus on the input border, not as a ring around it', () => {
+    expect(INPUT).toMatch(/\bfocus:border-ink\b/);
+    expect(INPUT).toMatch(/\bfocus:outline-none\b/);
+  });
+
   it('gives every button variant the same height and text size', () => {
     for (const variant of Object.values(BUTTON)) {
-      expect(variant).toMatch(/\bh-9\b/);
+      expect(variant).toContain(CONTROL);
       expect(variant).toMatch(/\btext-body\b/);
     }
   });

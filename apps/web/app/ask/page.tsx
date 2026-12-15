@@ -6,6 +6,7 @@ import { PageHeader } from '../ui/page-layout';
 import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
 import { BUTTON } from '../ui/button';
+import { INPUT } from '../ui/input';
 
 function TurnView({ turn }: { turn: Turn }) {
   const { open } = useViewer();
@@ -69,7 +70,7 @@ export default function AskPage() {
         <input
           ref={input}
           id="question"
-          className="h-9 flex-1 rounded-md border border-rule bg-sheet px-3 text-small disabled:opacity-60"
+          className={`${INPUT} flex-1`}
           placeholder="Ask a question about your documents"
           value={question}
           disabled={busy}

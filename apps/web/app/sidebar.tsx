@@ -8,6 +8,7 @@ import { useSession } from './session';
 import { HEADER_HEIGHT } from './ui/page-layout';
 import { useToast } from './ui/toast';
 import { BUTTON } from './ui/button';
+import { CONTROL } from './ui/button';
 
 const LINKS = [
   { href: '/documents', label: 'Documents' },
@@ -47,7 +48,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
               <Link
                 href={href}
                 aria-current={current ? 'page' : undefined}
-                className={`flex items-center gap-2 rounded-md px-3 py-2 ${current ? 'bg-nav-current font-semibold' : 'hover:bg-nav-hover'}`}
+                className={`flex ${CONTROL} items-center gap-2 px-3 ${current ? 'bg-nav-current font-semibold' : 'hover:bg-nav-hover'}`}
               >
                 {label}
                 {href === '/ask' && askBusy && (

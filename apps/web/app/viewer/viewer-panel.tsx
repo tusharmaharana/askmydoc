@@ -85,7 +85,7 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
       <header className={`${HEADER_BAR} border-b border-rule px-6`}>
         {/* Same two rows as the page header, so the subtitle lines meet across the divider. */}
         <div className="min-w-0 flex-1">
-          <div className="flex h-9 items-center justify-between gap-4">
+          <div className="flex h-10 items-center justify-between gap-4">
             <h2 className="truncate text-title font-semibold">
               {loaded.kind === 'found' ? loaded.document.title : ''}
             </h2>

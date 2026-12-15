@@ -12,7 +12,7 @@ export type MenuItem = {
 };
 
 /** Classes for the table cell that holds an ActionMenu: the menu's button fills the cell. */
-export const MENU_CELL = 'relative w-14 p-0';
+export const MENU_CELL = 'relative w-14 border-t border-rule p-0';
 
 export function ActionMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
@@ -83,7 +83,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute top-full right-0 z-10 mt-1 min-w-48 rounded-md border border-rule bg-sheet py-1 shadow-md"
+          className="absolute top-full right-0 z-10 mt-1 min-w-48 overflow-hidden rounded-lg border border-rule bg-sheet py-1 shadow-md"
         >
           {items.map((item, index) => (
             <button
@@ -96,7 +96,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
               tabIndex={-1}
               aria-disabled={item.disabled || undefined}
               onClick={() => select(item)}
-              className={`block w-full px-3 py-1.5 text-left text-body ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
+              className={`flex h-10 w-full items-center px-3 text-left text-body ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
             >
               {item.label}
               {item.disabled && item.hint && (

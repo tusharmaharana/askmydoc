@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BUTTON } from './ui/button';
 
 export function SignIn() {
   const [failed, setFailed] = useState(false);
@@ -22,10 +23,7 @@ export function SignIn() {
             Sign-in with GitHub failed. Please try again.
           </p>
         )}
-        <a
-          className="mt-6 inline-block rounded-md bg-ink px-4 py-2 font-medium text-sheet"
-          href="/api/auth/github"
-        >
+        <a className={`${BUTTON.primary} mt-6`} href="/api/auth/github">
           Sign in with GitHub
         </a>
       </div>

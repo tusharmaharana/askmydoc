@@ -8,7 +8,7 @@ import { Suspense } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FilesTable } from '../app/documents/[id]/files-table';
 import DocumentPage from '../app/documents/[id]/page';
-import { TABLE_HEAD } from '../app/ui/clickable-row';
+import { TABLE, TABLE_HEAD } from '../app/ui/table';
 import { formatSize, formatWhen } from '../app/format';
 import { polyfillDialog } from './dialog';
 import { apiError, detail, json, stubApi, version } from './fake-api';
@@ -120,7 +120,7 @@ describe('Document page', () => {
     expect(screen.getByText('Answers come from the active file')).toBeTruthy();
     expect(screen.getAllByRole('rowgroup')[0]?.className).toContain(TABLE_HEAD);
     expect(screen.getByRole('table').className).not.toMatch(/\bmt-/);
-    expect(screen.getByRole('table').className).toMatch(/\bborder\b/);
+    expect(screen.getByRole('table').className).toContain(TABLE);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'File',
       'Size',
@@ -316,7 +316,7 @@ describe('Document page', () => {
       },
     });
     await renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Upload new version' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload' }));
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     await userEvent.upload(input, new File(['x'], 'leave-2027.pdf', { type: 'application/pdf' }));
 

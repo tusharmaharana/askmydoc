@@ -6,7 +6,8 @@ import { activateVersion, deleteVersion, errorText } from '../../api';
 import { formatSize, formatWhen } from '../../format';
 import { ActionMenu, MENU_CELL, type MenuItem } from '../../ui/action-menu';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
-import { CLICKABLE_ROW, TABLE_HEAD, openRow } from '../../ui/clickable-row';
+import { CLICKABLE_ROW, openRow } from '../../ui/clickable-row';
+import { TABLE, TABLE_HEAD, TD, TH } from '../../ui/table';
 import { Pill } from '../../ui/pill';
 import { useToast } from '../../ui/toast';
 import { useViewer } from '../../viewer/viewer-context';
@@ -91,26 +92,22 @@ export function FilesTable({
 
   return (
     <>
-      <table className="w-full border-collapse border border-rule bg-sheet text-left text-body">
+      <table className={TABLE}>
         <thead className={TABLE_HEAD}>
-          <tr className="border-b border-rule">
-            <th className="px-3 py-2">File</th>
-            <th className="px-3 py-2">Size</th>
-            <th className="px-3 py-2">Uploaded</th>
-            <th className="px-3 py-2">Status</th>
-            <th className="w-12 px-3 py-2">
+          <tr>
+            <th className={TH}>File</th>
+            <th className={TH}>Size</th>
+            <th className={TH}>Uploaded</th>
+            <th className={TH}>Status</th>
+            <th className={`${TH} w-14`}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
           {versions.map((version) => (
-            <tr
-              key={version.id}
-              onClick={openRow}
-              className={`border-b border-rule align-middle ${CLICKABLE_ROW}`}
-            >
-              <td className="px-3 py-2">
+            <tr key={version.id} onClick={openRow} className={`align-middle ${CLICKABLE_ROW}`}>
+              <td className={TD}>
                 <button
                   type="button"
                   onClick={() => onOpenFile(version.id)}
@@ -120,9 +117,9 @@ export function FilesTable({
                   {version.filename}
                 </button>
               </td>
-              <td className="px-3 py-2">{formatSize(version.sizeBytes)}</td>
-              <td className="px-3 py-2">{formatWhen(version.createdAt)}</td>
-              <td className="px-3 py-2">
+              <td className={TD}>{formatSize(version.sizeBytes)}</td>
+              <td className={TD}>{formatWhen(version.createdAt)}</td>
+              <td className={TD}>
                 <StatusPill version={version} />
                 {version.status === 'failed' && (
                   <p className="mt-1 text-small text-muted">{failureText(version.error)}</p>

@@ -6,7 +6,7 @@ import { ToastProvider } from '../app/ui/toast';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import DocumentsPage from '../app/documents/page';
-import { TABLE_HEAD } from '../app/ui/clickable-row';
+import { TABLE, TABLE_HEAD } from '../app/ui/table';
 import { formatWhen } from '../app/format';
 import { UPLOAD_ACCEPT } from '../app/upload-rules';
 import { polyfillDialog } from './dialog';
@@ -82,7 +82,7 @@ describe('Documents page', () => {
     await screen.findByRole('link', { name: 'Leave policy' });
     expect(screen.getAllByRole('rowgroup')[0]?.className).toContain(TABLE_HEAD);
     expect(screen.getByRole('table').className).not.toMatch(/\bmt-/);
-    expect(screen.getByRole('table').className).toMatch(/\bborder\b/);
+    expect(screen.getByRole('table').className).toContain(TABLE);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Name',
       'File',
@@ -190,6 +190,20 @@ describe('Documents page', () => {
     );
   });
 
+  it('cancels a rename when clicking outside the input', async () => {
+    const leave = row('Leave policy');
+    const api = stubApi({ 'GET /api/documents': () => json([leave]) });
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), ' draft');
+    await userEvent.click(document.body);
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Leave policy' })).toBeTruthy();
+    expect(api.calls(`PATCH /api/documents/${leave.id}`)).toBe(0);
+  });
+
   it('cancels a rename with Esc and never sends a blank title', async () => {
     const leave = row('Leave policy');
     const api = stubApi({ 'GET /api/documents': () => json([leave]) });
@@ -219,8 +233,8 @@ describe('Documents page', () => {
     await screen.findByRole('link', { name: 'Leave policy' });
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header')!;
     const titleRow = screen.getByRole('heading', { name: 'Documents' }).parentElement!;
-    expect(titleRow.lastElementChild?.textContent).toBe('Upload document');
-    expect(within(titleRow).getByRole('button', { name: 'Upload document' })).toBeTruthy();
+    expect(titleRow.lastElementChild?.textContent).toBe('Upload');
+    expect(within(titleRow).getByRole('button', { name: 'Upload' })).toBeTruthy();
     expect(header.className).not.toMatch(/max-w-/);
     expect(within(header).getByText('PDF, Word, text or Markdown · up to 20 MB')).toBeTruthy();
     expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();
@@ -340,7 +354,7 @@ describe('Documents page', () => {
     stubApi({ 'GET /api/documents': () => json([]) });
     render(<DocumentsPage />);
     expect(await screen.findByText(/upload your first document/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload document' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
@@ -354,7 +368,7 @@ describe('Documents page', () => {
       },
     });
     render(<DocumentsPage />);
-    await screen.findByRole('button', { name: 'Upload document' });
+    await screen.findByRole('button', { name: 'Upload' });
     expect(fileInput().accept).toBe(UPLOAD_ACCEPT);
 
     await userEvent.upload(fileInput(), file('notes.md', ''));

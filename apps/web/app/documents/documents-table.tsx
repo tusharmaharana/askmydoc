@@ -7,7 +7,8 @@ import { deleteDocument, errorText, updateDocument } from '../api';
 import { formatWhen } from '../format';
 import { ActionMenu, MENU_CELL } from '../ui/action-menu';
 import { ConfirmDialog } from '../ui/confirm-dialog';
-import { CLICKABLE_ROW, TABLE_HEAD, openRow } from '../ui/clickable-row';
+import { CLICKABLE_ROW, openRow } from '../ui/clickable-row';
+import { TABLE, TABLE_HEAD, TD, TH } from '../ui/table';
 import { Pill } from '../ui/pill';
 import { useToast } from '../ui/toast';
 import { useViewer } from '../viewer/viewer-context';
@@ -84,17 +85,14 @@ export function DocumentsTable({
 
   return (
     <>
-      <table
-        ref={table}
-        className="w-full border-collapse border border-rule bg-sheet text-left text-body"
-      >
+      <table ref={table} className={TABLE}>
         <thead className={TABLE_HEAD}>
-          <tr className="border-b border-rule">
-            <th className="px-3 py-2">Name</th>
-            <th className="px-3 py-2">File</th>
-            <th className="px-3 py-2">Last updated</th>
-            <th className="px-3 py-2">Status</th>
-            <th className="w-12 px-3 py-2">
+          <tr>
+            <th className={TH}>Name</th>
+            <th className={TH}>File</th>
+            <th className={TH}>Last updated</th>
+            <th className={TH}>Status</th>
+            <th className={`${TH} w-14`}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -107,9 +105,9 @@ export function DocumentsTable({
                 key={document.id}
                 data-row={document.id}
                 onClick={openRow}
-                className={`border-b border-rule ${CLICKABLE_ROW} ${enabled ? 'text-ink' : 'text-muted'}`}
+                className={`${CLICKABLE_ROW} ${enabled ? 'text-ink' : 'text-muted'}`}
               >
-                <td className="px-3 py-2">
+                <td className={TD}>
                   {renaming === document.id ? (
                     <RenameField
                       documentId={document.id}
@@ -123,9 +121,9 @@ export function DocumentsTable({
                     </Link>
                   )}
                 </td>
-                <td className="px-3 py-2">{fileText(document)}</td>
-                <td className="px-3 py-2">{formatWhen(document.updatedAt)}</td>
-                <td className="px-3 py-2">
+                <td className={TD}>{fileText(document)}</td>
+                <td className={TD}>{formatWhen(document.updatedAt)}</td>
+                <td className={TD}>
                   <Pill tone={enabled ? 'ink' : 'muted'}>{enabled ? 'Enabled' : 'Disabled'}</Pill>
                 </td>
                 <td className={MENU_CELL}>
