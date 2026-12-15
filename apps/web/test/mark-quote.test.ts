@@ -68,6 +68,32 @@ describe('findQuote', () => {
     expect(findQuote('Staff get 25 days.', '   ')).toBeNull();
   });
 
+  // The API validates quotes against LlamaParse's Markdown; the viewer shows rendered text.
+  it('matches a quote with bold markup against rendered text', () => {
+    expect(slice('Staff get 25 days of leave.', 'get **25 days** of')).toBe('get 25 days of');
+  });
+
+  it('matches a quote of a table row against rendered cells', () => {
+    expect(slice('Plan Price Basic 10 Pro 20', '| Basic | 10 |')).toBe('Basic 10');
+    expect(slice('a b', '| a | b |')).toBe('a b');
+  });
+
+  it('matches a quote with a heading marker against the heading text', () => {
+    expect(slice('Intro\nLeave policy\nStaff get leave.', '## Leave policy Staff')).toBe(
+      'Leave policy\nStaff',
+    );
+  });
+
+  it('matches a quote with a blockquote marker against the quoted text', () => {
+    expect(slice('He wrote: Be kind always.', '> Be kind always')).toBe('Be kind always');
+  });
+
+  it('matches emphasis and code markup and slices the original Markdown', () => {
+    expect(slice('Run `npm test` _before_ you push.', 'run npm test before')).toBe(
+      'Run `npm test` _before',
+    );
+  });
+
   it('returns a range that slices the original text', () => {
     const text = '  Intro.\n\nThe  ﬁrst  exam-\n  ple  ends here.';
     expect(slice(text, 'first example ends')).toBe('ﬁrst  exam-\n  ple  ends');

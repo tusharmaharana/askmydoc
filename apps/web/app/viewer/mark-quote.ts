@@ -1,9 +1,13 @@
 const IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
 const MARK = /\p{M}/u;
 const SPACE = /\s/;
+// LlamaParse turns PDF and DOCX into Markdown and the API checks quotes against that Markdown,
+// while the viewer shows rendered text, so this markup is dropped on both sides.
+const MARKUP = new Set(['*', '_', '`', '#', '|', '>']);
 
 // Mirrors normaliseForMatch in packages/core/src/retrieval/citations.ts, which decides what
-// counts as evidence, so every quote the API accepts is found again in the file.
+// counts as evidence, so every quote the API accepts is found again in the file. It is looser
+// only where Markdown markup and rendered text differ.
 function fold(cluster: string): string {
   return cluster
     .normalize('NFKC')
@@ -45,6 +49,11 @@ function normalize(original: string): Normalized {
         lastWasSpace = true;
       }
       i = end;
+      continue;
+    }
+    // Skipped without touching lastWasSpace, so "| a | b |" still collapses to " a b ".
+    if (MARKUP.has(ch)) {
+      i += 1;
       continue;
     }
     const code = original.codePointAt(i) ?? 0;
