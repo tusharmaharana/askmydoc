@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ConversationProvider, useConversation } from './ask/conversation';
 import { SessionProvider } from './session';
 import { Sidebar } from './sidebar';
+import { ToastProvider } from './ui/toast';
 import { ViewerProvider } from './viewer/viewer-context';
 import { ViewerPanel } from './viewer/viewer-panel';
 
@@ -23,7 +24,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     <SessionProvider>
       <ConversationProvider>
         <ViewerProvider>
-          <SignedInShell>{children}</SignedInShell>
+          <ToastProvider>
+            <SignedInShell>{children}</SignedInShell>
+          </ToastProvider>
         </ViewerProvider>
       </ConversationProvider>
     </SessionProvider>

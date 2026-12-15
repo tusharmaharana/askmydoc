@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import type { DocumentSummary } from '@askmydoc/shared';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { ToastProvider } from '../app/ui/toast';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import DocumentsPage from '../app/documents/page';
@@ -8,6 +10,9 @@ import { formatWhen } from '../app/format';
 import { UPLOAD_ACCEPT } from '../app/upload-rules';
 import { polyfillDialog } from './dialog';
 import { detail, doc, json, stubApi, version } from './fake-api';
+
+// Action results are reported as toasts, which need their provider.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 // The page is rendered without the signed-in shell, so the viewer is a stub each test can aim.
 const viewer = vi.hoisted(() => ({
@@ -215,6 +220,7 @@ describe('Documents page', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Disable' }));
     expect(patchBody).toEqual({ state: 'disabled' });
     await waitFor(() => expect(within(rowOf('Leave policy')).getByText('Disabled')).toBeTruthy());
+    expect(screen.getByRole('status').textContent).toBe('Disabled Leave policy.');
     expect(api.calls('GET /api/documents')).toBe(2);
   });
 

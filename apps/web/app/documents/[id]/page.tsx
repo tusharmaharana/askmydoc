@@ -38,7 +38,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         document && (
           <>
             <UploadButton label="Upload new version" onUpload={upload} />
-            <p className="text-caption text-muted">{UPLOAD_HINT}</p>
+            <p className="text-small text-muted">{UPLOAD_HINT}</p>
           </>
         )
       }

@@ -10,8 +10,8 @@
   --color-refuse: #8a5a44;
   --color-danger: #b42318;
 
-  /* The only text sizes the app uses (a test rejects raw Tailwind sizes). logo is the sign-in
-     page's wordmark; everything else picks one of the five below. */
+  /* The only text sizes the app uses (a test rejects raw Tailwind sizes). logo is the AskMyDoc
+     wordmark only; everything else picks one of the four below. */
   --text-logo: 2rem;
   --text-logo--line-height: 2.5rem;
   --text-title: 1.5rem;
@@ -22,8 +22,6 @@
   --text-body--line-height: 1.5rem;
   --text-small: 0.875rem;
   --text-small--line-height: 1.25rem;
-  --text-caption: 0.75rem;
-  --text-caption--line-height: 1rem;
 }
 
 /* inline: next/font sets --font-ui and --font-reading on <html>, so resolve them where used. */

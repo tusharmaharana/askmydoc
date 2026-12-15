@@ -7,6 +7,7 @@ import { formatSize, formatWhen } from '../../format';
 import { ActionMenu, type MenuItem } from '../../ui/action-menu';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Pill } from '../../ui/pill';
+import { useToast } from '../../ui/toast';
 import { useViewer } from '../../viewer/viewer-context';
 
 // The pipeline stores a short English reason, not a code from the contract; anything unknown
@@ -41,7 +42,7 @@ export function FilesTable({
   onOpenFile(versionId: string): void;
 }) {
   const [deleting, setDeleting] = useState<VersionSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const viewer = useViewer();
   // A second select can arrive before the menu closes and re-renders.
   const activating = useRef(false);
@@ -49,12 +50,12 @@ export function FilesTable({
   async function markActive(version: VersionSummary) {
     if (activating.current) return;
     activating.current = true;
-    setError(null);
     try {
       await activateVersion(documentId, version.id);
       await refresh();
+      toast.success(`${version.filename} is now the active file.`);
     } catch (err) {
-      setError(errorText(err));
+      toast.error(errorText(err));
     } finally {
       activating.current = false;
     }
@@ -62,13 +63,13 @@ export function FilesTable({
 
   async function confirmDelete() {
     if (!deleting) return;
-    setError(null);
     try {
       await deleteVersion(documentId, deleting.id);
       if (viewer.target?.versionId === deleting.id) viewer.close();
       await refresh();
+      toast.success(`Deleted ${deleting.filename}.`);
     } catch (err) {
-      setError(errorText(err));
+      toast.error(errorText(err));
     }
     setDeleting(null);
   }
@@ -89,12 +90,7 @@ export function FilesTable({
 
   return (
     <>
-      {error && (
-        <p role="alert" className="mt-2 text-small text-danger">
-          {error}
-        </p>
-      )}
-      <table className="mt-4 w-full border-collapse bg-sheet text-left text-small">
+      <table className="mt-4 w-full border-collapse bg-sheet text-left text-body">
         <thead className="text-muted">
           <tr className="border-b border-rule">
             <th className="px-3 py-2 font-medium">File</th>
@@ -105,7 +101,7 @@ export function FilesTable({
         </thead>
         <tbody>
           {versions.map((version) => (
-            <tr key={version.id} className="border-b border-rule align-top">
+            <tr key={version.id} className="border-b border-rule align-middle">
               <td className="px-3 py-2">
                 <button
                   type="button"
@@ -126,7 +122,7 @@ export function FilesTable({
                   />
                 </div>
                 {version.status === 'failed' && (
-                  <p className="mt-1 text-caption text-muted">{failureText(version.error)}</p>
+                  <p className="mt-1 text-small text-muted">{failureText(version.error)}</p>
                 )}
               </td>
             </tr>

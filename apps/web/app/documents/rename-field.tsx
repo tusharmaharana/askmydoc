@@ -2,6 +2,7 @@
 
 import { useState, type KeyboardEvent } from 'react';
 import { errorText, updateDocument } from '../api';
+import { useToast } from '../ui/toast';
 
 /** Inline title input: Enter saves a non-blank title, Esc cancels; `onDone` runs either way. */
 export function RenameField({
@@ -17,19 +18,19 @@ export function RenameField({
 }) {
   const [draft, setDraft] = useState(title);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function save() {
     const next = draft.trim();
     if (!next || saving) return;
     setSaving(true);
-    setError(null);
     try {
       await updateDocument(documentId, { title: next });
       await onSaved();
+      toast.success(`Renamed to ${next}.`);
       onDone();
     } catch (err) {
-      setError(errorText(err));
+      toast.error(errorText(err));
       setSaving(false);
     }
   }
@@ -45,8 +46,7 @@ export function RenameField({
   }
 
   return (
-    <div>
-      <input
+    <input
         aria-label="Title"
         autoFocus
         value={draft}
@@ -55,11 +55,5 @@ export function RenameField({
         onKeyDown={onKeyDown}
         className="h-9 w-full rounded-md border border-rule bg-sheet px-2 font-serif font-medium"
       />
-      {error && (
-        <p role="alert" className="mt-1 text-small text-danger">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

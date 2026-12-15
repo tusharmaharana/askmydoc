@@ -6,7 +6,8 @@ import { BUTTON } from './button';
  * The fixed height of every top bar: the sidebar's logo, the page header and the viewer header.
  * Sharing it keeps their bottom borders on one line.
  */
-export const HEADER_BAR = 'flex h-24 shrink-0 items-start pt-6';
+export const HEADER_HEIGHT = 'h-24';
+export const HEADER_BAR = `flex ${HEADER_HEIGHT} shrink-0 items-start pt-6`;
 
 type HeaderProps = {
   title: string;

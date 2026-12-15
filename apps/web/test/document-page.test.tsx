@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import type { DocumentDetail, VersionSummary } from '@askmydoc/shared';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { ToastProvider } from '../app/ui/toast';
 import userEvent from '@testing-library/user-event';
 import { Suspense } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -9,6 +11,9 @@ import DocumentPage from '../app/documents/[id]/page';
 import { formatSize, formatWhen } from '../app/format';
 import { polyfillDialog } from './dialog';
 import { apiError, detail, json, stubApi, version } from './fake-api';
+
+// Action results are reported as toasts, which need their provider.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 // The page is rendered without the signed-in shell; viewer.test.tsx covers opening a file.
 const viewer = vi.hoisted(() => ({
@@ -113,6 +118,8 @@ describe('Document page', () => {
       'Status',
     ]);
     const rows = screen.getAllByRole('row').slice(1);
+    // The status cell holds a pill beside a taller menu button; middle keeps the row on one line.
+    expect(rows.every((r) => r.className.includes('align-middle'))).toBe(true);
     expect(rows.map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual([
       'leave-2026.pdf',
       'leave.txt',

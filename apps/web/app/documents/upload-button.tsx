@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { ApiRequestError, errorText } from '../api';
 import { UPLOAD_ACCEPT, checkUpload } from '../upload-rules';
 import { BUTTON } from '../ui/button';
+import { useToast } from '../ui/toast';
 
 export function UploadButton({
   label,
@@ -14,7 +15,7 @@ export function UploadButton({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -23,17 +24,17 @@ export function UploadButton({
     // while picking it again on purpose still fires a change.
     input.value = '';
     if (!file || uploading) return;
-    setError(null);
     const problem = checkUpload(file);
     if (problem) {
-      setError(errorText(new ApiRequestError(problem, 0)));
+      toast.error(errorText(new ApiRequestError(problem, 0)));
       return;
     }
     setUploading(true);
     try {
       await onUpload(file);
+      toast.success(`Uploaded ${file.name}. It's being processed.`);
     } catch (err) {
-      setError(errorText(err));
+      toast.error(errorText(err));
     } finally {
       setUploading(false);
     }
@@ -56,11 +57,6 @@ export function UploadButton({
       >
         {uploading ? 'Uploading…' : label}
       </button>
-      {error && (
-        <p role="alert" className="mt-2 text-small text-danger">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

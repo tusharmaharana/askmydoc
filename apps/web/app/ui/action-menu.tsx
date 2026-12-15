@@ -88,11 +88,11 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
               tabIndex={-1}
               aria-disabled={item.disabled || undefined}
               onClick={() => select(item)}
-              className={`block w-full px-3 py-1.5 text-left text-small ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
+              className={`block w-full px-3 py-1.5 text-left text-body ${item.danger ? 'text-danger' : 'text-ink'} ${item.disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-paper'}`}
             >
               {item.label}
               {item.disabled && item.hint && (
-                <span className="block text-caption text-muted">{item.hint}</span>
+                <span className="block text-small text-muted">{item.hint}</span>
               )}
             </button>
           ))}

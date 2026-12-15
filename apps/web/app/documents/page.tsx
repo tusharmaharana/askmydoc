@@ -24,7 +24,7 @@ export default function DocumentsPage() {
         !empty && (
           <>
             <UploadButton label="Upload document" onUpload={upload} />
-            <p className="text-caption text-muted">{UPLOAD_HINT}</p>
+            <p className="text-small text-muted">{UPLOAD_HINT}</p>
           </>
         )
       }

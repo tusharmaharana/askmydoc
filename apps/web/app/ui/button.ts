@@ -1,5 +1,5 @@
 const BASE =
-  'inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md px-3 text-small font-medium disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md px-3 text-body font-medium disabled:cursor-not-allowed disabled:opacity-60';
 
 /** The only button styles: one height and text size, four looks. */
 export const BUTTON = {

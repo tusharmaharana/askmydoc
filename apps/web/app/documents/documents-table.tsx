@@ -8,6 +8,7 @@ import { formatWhen } from '../format';
 import { ActionMenu } from '../ui/action-menu';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { Pill } from '../ui/pill';
+import { useToast } from '../ui/toast';
 import { useViewer } from '../viewer/viewer-context';
 import { RenameField } from './rename-field';
 
@@ -39,7 +40,7 @@ export function DocumentsTable({
   refresh(): Promise<void>;
 }) {
   const [deleting, setDeleting] = useState<DocumentSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [renaming, setRenaming] = useState<string | null>(null);
   const lastRenamed = useRef<string | null>(null);
   const table = useRef<HTMLTableElement>(null);
@@ -58,36 +59,31 @@ export function DocumentsTable({
   }, [renaming, documents]);
 
   async function setState(document: DocumentSummary, state: DocumentSummary['state']) {
-    setError(null);
     try {
       await updateDocument(document.id, { state });
       await refresh();
+      toast.success(`${state === 'active' ? 'Enabled' : 'Disabled'} ${document.title}.`);
     } catch (err) {
-      setError(errorText(err));
+      toast.error(errorText(err));
     }
   }
 
   async function confirmDelete() {
     if (!deleting) return;
-    setError(null);
     try {
       await deleteDocument(deleting.id);
       if (viewer.target?.documentId === deleting.id) viewer.close();
       await refresh();
+      toast.success(`Deleted ${deleting.title}.`);
     } catch (err) {
-      setError(errorText(err));
+      toast.error(errorText(err));
     }
     setDeleting(null);
   }
 
   return (
     <>
-      {error && (
-        <p role="alert" className="mt-2 text-small text-danger">
-          {error}
-        </p>
-      )}
-      <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-small">
+      <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-body">
         <thead className="text-muted">
           <tr className="border-b border-rule">
             <th className="px-3 py-2 font-medium">Name</th>

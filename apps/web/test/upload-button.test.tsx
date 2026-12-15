@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { MAX_UPLOAD_BYTES } from '@askmydoc/shared';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as rtlRender, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { ToastProvider } from '../app/ui/toast';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../app/api';
 import { UploadButton } from '../app/documents/upload-button';
 import { UPLOAD_ACCEPT } from '../app/upload-rules';
+
+// Action results are reported as toasts, which need their provider.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 afterEach(cleanup);
 
@@ -31,6 +36,9 @@ describe('UploadButton', () => {
     expect(onUpload).toHaveBeenCalledTimes(1);
     expect(onUpload.mock.calls[0]?.[0]?.name).toBe('notes.md');
     expect(fileInput().value).toBe('');
+    expect((await screen.findByRole('status')).textContent).toBe(
+      "Uploaded notes.md. It's being processed.",
+    );
   });
 
   it('rejects an oversized file without uploading it', async () => {

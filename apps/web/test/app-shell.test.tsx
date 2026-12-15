@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listDocuments } from '../app/api';
 import { AppShell } from '../app/app-shell';
-import { HEADER_BAR, PageLayout } from '../app/ui/page-layout';
+import { HEADER_BAR, HEADER_HEIGHT, PageLayout } from '../app/ui/page-layout';
 import { useSession } from '../app/session';
 import { apiError, json, me, stubApi } from './fake-api';
 
@@ -114,12 +114,11 @@ describe('AppShell signed in', () => {
     );
     const logo = (await screen.findByText('AskMyDoc')).closest('div');
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header');
-    expect(logo?.className).toContain(HEADER_BAR);
+    expect(logo?.className).toContain(HEADER_HEIGHT);
     expect(logo?.className).toContain('border-b');
-    // Same size as the page title, and both bars align to the top, so the two lines share a baseline.
-    expect(screen.getByText('AskMyDoc').className).toContain('text-title');
-    expect(header?.querySelector('h1')?.className).toContain('text-title');
-    expect(HEADER_BAR).toMatch(/\bitems-start\b/);
+    // The wordmark is the one size outside the scale, centred in its bar.
+    expect(screen.getByText('AskMyDoc').className).toContain('text-logo');
+    expect(logo?.className).toContain('items-center');
     expect(header?.className).toContain(HEADER_BAR);
     expect(screen.getByText('Your files.')).toBeTruthy();
   });

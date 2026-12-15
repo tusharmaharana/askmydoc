@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
 import { errorText } from './api';
 import { HealthStatus } from './health-status';
 import { useSession } from './session';
-import { HEADER_BAR } from './ui/page-layout';
+import { HEADER_HEIGHT } from './ui/page-layout';
+import { useToast } from './ui/toast';
 import { BUTTON } from './ui/button';
 
 const LINKS = [
@@ -22,20 +22,20 @@ function isCurrent(pathname: string, href: string): boolean {
 export function Sidebar({ askBusy }: { askBusy: boolean }) {
   const pathname = usePathname();
   const { me, signOut } = useSession();
-  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function handleSignOut() {
     try {
       await signOut();
     } catch (err) {
-      setSignOutError(errorText(err));
+      toast.error(errorText(err));
     }
   }
 
   return (
     <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 pb-5 text-sheet">
-      <div className={`${HEADER_BAR} -mx-3 border-b border-sheet/20 px-6`}>
-        <p className="font-serif text-title font-semibold">AskMyDoc</p>
+      <div className={`${HEADER_HEIGHT} -mx-3 flex shrink-0 items-center border-b border-sheet/20 px-6`}>
+        <p className="font-serif text-logo font-semibold">AskMyDoc</p>
       </div>
       <ul className="mt-4 space-y-1">
         {LINKS.map(({ href, label }) => {
@@ -72,11 +72,6 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
         >
           Sign out
         </button>
-        {signOutError && (
-          <p role="alert" className="text-caption text-sheet">
-            {signOutError}
-          </p>
-        )}
         <HealthStatus />
       </div>
     </nav>
