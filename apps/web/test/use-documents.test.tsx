@@ -60,6 +60,20 @@ describe('useDocuments', () => {
     expect(api.calls('GET /api/documents')).toBe(3);
   });
 
+  it('keeps a newer reply when an older request resolves after it', async () => {
+    let resolveOlder: (reply: Response) => void = () => undefined;
+    const older = new Promise<Response>((resolve) => (resolveOlder = resolve));
+    const replies = [() => older, () => json([doc('newer.txt', 'ready')])];
+    stubApi({ 'GET /api/documents': () => replies.shift()!() });
+    const { result } = renderHook(() => useDocuments());
+    await act(() => result.current.refresh());
+    expect(result.current.documents?.map((d) => d.title)).toEqual(['newer.txt']);
+
+    resolveOlder(json([doc('older.txt', 'processing')]));
+    await flush();
+    expect(result.current.documents?.map((d) => d.title)).toEqual(['newer.txt']);
+  });
+
   it('keeps polling through a failed request and stops on unmount', async () => {
     const replies = [json([doc('a.txt', 'processing')]), new Response('', { status: 502 })];
     const api = stubApi({
