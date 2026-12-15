@@ -25,6 +25,9 @@ const UNTRUSTED = {
 // comes after the file's styles and is !important so a file can't hide the highlight.
 const MARKER_CSS = 'mark[data-quote] { background: #EFE45A !important; color: #1B2A41 !important; }';
 
+// Even a fixed-position host resolves against this frame and is clipped to it.
+const FRAME = { contain: 'layout paint', position: 'relative', overflow: 'hidden' } as const;
+
 function styleElement(css: string) {
   const style = document.createElement('style');
   style.textContent = css;
@@ -46,8 +49,9 @@ export default function DocxView({ blob, quote }: RendererProps) {
         if (!live || !host) return;
         neutralize(staging);
         // docx-preview writes file values into its CSS unescaped, so a file can add rules of its
-        // own. In a shadow root they reach only the document; the host's containment keeps even
-        // fixed-position content inside the panel.
+        // own. In a shadow root they reach only the document and its host, and the frame around
+        // the host keeps even fixed-position content inside the panel. :root matches nothing in a
+        // shadow tree, so docx-preview's theme variables are moved to :host.
         const styles = Array.from(staging.querySelectorAll('style'));
         for (const style of styles) {
           style.remove();
@@ -71,11 +75,11 @@ export default function DocxView({ blob, quote }: RendererProps) {
   return (
     <>
       {state === 'loading' && <p className="text-muted">Loading…</p>}
-      <div
-        ref={root}
-        data-docx-host=""
-        className="contain-layout contain-paint font-serif leading-relaxed"
-      />
+      {/* The file's CSS can style its own shadow host, so the containment sits on a parent it
+          can't reach, as a literal style rather than Tailwind's overridable variables. */}
+      <div data-docx-frame="" style={FRAME}>
+        <div ref={root} data-docx-host="" className="font-serif leading-relaxed" />
+      </div>
     </>
   );
 }

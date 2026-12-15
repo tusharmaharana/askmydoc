@@ -141,8 +141,22 @@ describe('DocxView', () => {
     expect(css).toContain('display: none');
     expect(css).toContain(':host');
     expect(css).not.toContain(':root');
-    expect(host(document.body)?.className).toMatch(/contain-layout/);
-    expect(host(document.body)?.className).toMatch(/contain-paint/);
+  });
+
+  it("contains the host from outside its shadow root, whatever the file's CSS says", async () => {
+    renders(
+      '<style>:host { position: fixed; inset: 0; z-index: 99; contain: none !important;' +
+        ' --tw-contain-layout: ; --tw-contain-paint: ; }</style><p>Text</p>',
+    );
+    const shadow = await shown();
+    const viewerHost = shadow.host as HTMLElement;
+    const wrapper = viewerHost.parentElement;
+    expect(wrapper?.hasAttribute('data-docx-frame')).toBe(true);
+    expect(wrapper?.getRootNode()).toBe(document);
+    expect(wrapper?.style.contain).toBe('layout paint');
+    expect(wrapper?.style.position).toBe('relative');
+    expect(wrapper?.style.overflow).toBe('hidden');
+    expect(shadow.querySelector('style')?.textContent).toContain('contain: none');
   });
 
   it('styles the marked quote inside the viewer', async () => {
