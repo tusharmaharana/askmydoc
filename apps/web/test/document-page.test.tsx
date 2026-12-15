@@ -96,9 +96,13 @@ describe('Document page', () => {
     stubApi({ [`GET ${PATH}`]: () => json(leave()) });
     await renderPage();
     await screen.findByRole('heading', { level: 1, name: 'Leave policy' });
-    expect(screen.getByRole('link', { name: 'Back to documents' }).getAttribute('href')).toBe(
-      '/documents',
-    );
+    const back = screen.getByRole('link', { name: 'Back to documents' });
+    expect(back.getAttribute('href')).toBe('/documents');
+    expect(back.querySelector('svg')).toBeTruthy();
+    expect(back.textContent).not.toContain('←');
+    // The subtitle and the upload hint share one row, so they sit on one line.
+    const subtitle = screen.getByText('Answers come from the active file');
+    expect(subtitle.parentElement?.contains(screen.getByText(/up to 20 MB/))).toBe(true);
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
     expect(screen.getByText('PDF, Word, text or Markdown · up to 20 MB')).toBeTruthy();
@@ -343,5 +347,25 @@ describe('FilesTable', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'leave.txt' }));
     expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(older.id);
+  });
+
+  it('opens a file from anywhere on its row, but not from its menu, with no underline', async () => {
+    const onOpenFile = vi.fn();
+    render(
+      <FilesTable
+        documentId={ID}
+        versions={[active, older]}
+        refresh={async () => undefined}
+        onOpenFile={onOpenFile}
+      />,
+    );
+    const row = rowOf('leave.txt');
+    expect(row.className).toContain('cursor-pointer');
+    expect(screen.getByRole('table').className).toContain('font-serif');
+    expect(screen.getByRole('button', { name: 'leave.txt' }).className).not.toContain('underline');
+    await userEvent.click(within(row).getByText(formatSize(300)));
+    expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(older.id);
+    await userEvent.click(within(row).getByRole('button', { name: 'Actions for leave.txt' }));
+    expect(onOpenFile).toHaveBeenCalledTimes(1);
   });
 });

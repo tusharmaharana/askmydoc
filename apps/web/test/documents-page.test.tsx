@@ -195,10 +195,26 @@ describe('Documents page', () => {
     render(<DocumentsPage />);
     await screen.findByRole('link', { name: 'Leave policy' });
     const header = screen.getByRole('heading', { name: 'Documents' }).closest('header')!;
-    expect(header.className).toContain('justify-between');
+    const titleRow = screen.getByRole('heading', { name: 'Documents' }).parentElement!;
+    expect(titleRow.className).toContain('justify-between');
+    expect(within(titleRow).getByRole('button', { name: 'Upload document' })).toBeTruthy();
     expect(header.className).not.toMatch(/max-w-/);
     expect(within(header).getByText('PDF, Word, text or Markdown · up to 20 MB')).toBeTruthy();
     expect(screen.getByRole('table').closest('[class*="max-w-"]')).toBeNull();
+  });
+
+  it('opens a document from anywhere on its row, but not from its menu, with no underline', async () => {
+    stubApi({ 'GET /api/documents': () => json([row('Leave policy')]) });
+    render(<DocumentsPage />);
+    const link = await screen.findByRole('link', { name: 'Leave policy' });
+    const follow = vi.spyOn(link, 'click').mockImplementation(() => undefined);
+    expect(link.className).not.toContain('underline');
+    expect(rowOf('Leave policy').className).toContain('cursor-pointer');
+    expect(screen.getByRole('table').className).toContain('font-serif');
+    await userEvent.click(within(rowOf('Leave policy')).getByText('Enabled'));
+    expect(follow).toHaveBeenCalledTimes(1);
+    await openMenu('Leave policy');
+    expect(follow).toHaveBeenCalledTimes(1);
   });
 
   it('disables a document, then refreshes the list', async () => {

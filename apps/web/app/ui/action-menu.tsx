@@ -57,7 +57,12 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
   }
 
   return (
-    <div ref={rootRef} className="relative inline-block">
+    // Stops clicks here from reaching a clickable row around the menu.
+    <div
+      ref={rootRef}
+      className="relative inline-block"
+      onClick={(event) => event.stopPropagation()}
+    >
       <button
         ref={triggerRef}
         type="button"

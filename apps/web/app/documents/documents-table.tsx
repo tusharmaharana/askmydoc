@@ -7,6 +7,7 @@ import { deleteDocument, errorText, updateDocument } from '../api';
 import { formatWhen } from '../format';
 import { ActionMenu } from '../ui/action-menu';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { CLICKABLE_ROW, openRow } from '../ui/clickable-row';
 import { Pill } from '../ui/pill';
 import { useToast } from '../ui/toast';
 import { useViewer } from '../viewer/viewer-context';
@@ -83,7 +84,10 @@ export function DocumentsTable({
 
   return (
     <>
-      <table ref={table} className="mt-4 w-full border-collapse bg-sheet text-left text-body">
+      <table
+        ref={table}
+        className="mt-4 w-full border-collapse bg-sheet text-left font-serif text-body"
+      >
         <thead className="text-muted">
           <tr className="border-b border-rule">
             <th className="px-3 py-2 font-medium">Name</th>
@@ -99,7 +103,8 @@ export function DocumentsTable({
               <tr
                 key={document.id}
                 data-row={document.id}
-                className={`border-b border-rule ${enabled ? 'text-ink' : 'text-muted'}`}
+                onClick={openRow}
+                className={`border-b border-rule ${CLICKABLE_ROW} ${enabled ? 'text-ink' : 'text-muted'}`}
               >
                 <td className="px-3 py-2">
                   {renaming === document.id ? (
@@ -110,10 +115,7 @@ export function DocumentsTable({
                       onDone={() => setRenaming(null)}
                     />
                   ) : (
-                    <Link
-                      href={`/documents/${document.id}`}
-                      className="font-serif font-medium hover:underline"
-                    >
+                    <Link href={`/documents/${document.id}`} data-row-open className="font-medium">
                       {document.title}
                     </Link>
                   )}

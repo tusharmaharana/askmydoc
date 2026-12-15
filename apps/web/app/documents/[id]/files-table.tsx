@@ -6,6 +6,7 @@ import { activateVersion, deleteVersion, errorText } from '../../api';
 import { formatSize, formatWhen } from '../../format';
 import { ActionMenu, type MenuItem } from '../../ui/action-menu';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { CLICKABLE_ROW, openRow } from '../../ui/clickable-row';
 import { Pill } from '../../ui/pill';
 import { useToast } from '../../ui/toast';
 import { useViewer } from '../../viewer/viewer-context';
@@ -90,7 +91,7 @@ export function FilesTable({
 
   return (
     <>
-      <table className="mt-4 w-full border-collapse bg-sheet text-left text-body">
+      <table className="mt-4 w-full border-collapse bg-sheet text-left font-serif text-body">
         <thead className="text-muted">
           <tr className="border-b border-rule">
             <th className="px-3 py-2 font-medium">File</th>
@@ -101,12 +102,17 @@ export function FilesTable({
         </thead>
         <tbody>
           {versions.map((version) => (
-            <tr key={version.id} className="border-b border-rule align-middle">
+            <tr
+              key={version.id}
+              onClick={openRow}
+              className={`border-b border-rule align-middle ${CLICKABLE_ROW}`}
+            >
               <td className="px-3 py-2">
                 <button
                   type="button"
                   onClick={() => onOpenFile(version.id)}
-                  className="text-left font-serif font-medium hover:underline"
+                  data-row-open
+                  className="text-left font-medium"
                 >
                   {version.filename}
                 </button>

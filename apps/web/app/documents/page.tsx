@@ -20,14 +20,8 @@ export default function DocumentsPage() {
     <PageLayout
       title="Documents"
       subtitle="Only enabled documents are used to answer your questions."
-      actions={
-        !empty && (
-          <>
-            <UploadButton label="Upload document" onUpload={upload} />
-            <p className="text-small text-muted">{UPLOAD_HINT}</p>
-          </>
-        )
-      }
+      actions={!empty && <UploadButton label="Upload document" onUpload={upload} />}
+      aside={!empty && UPLOAD_HINT}
     >
       <div className="px-8 py-6">
         {failed && (

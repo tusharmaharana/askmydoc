@@ -1,14 +1,27 @@
 @import 'tailwindcss';
 
 @theme {
+  /* The whole palette; a test rejects opacity tweaks, filters and raw hex outside this block. */
+  /* Surfaces */
   --color-paper: #edf0f3;
   --color-sheet: #fbfcfd;
+  --color-scrim: #1b2a4166;
+  /* Text and lines */
   --color-ink: #1b2a41;
+  --color-ink-hover: #2e4060;
   --color-muted: #5d6b7e;
   --color-rule: #d3d9e1;
+  /* Sidebar (ink background) */
+  --color-nav-rule: #3a4a63;
+  --color-nav-hover: #26364f;
+  --color-nav-current: #34455f;
+  --color-nav-muted: #c3cbd6;
+  /* Meaning */
   --color-marker: #efe45a;
+  --color-marker-hover: #e0d43c;
   --color-refuse: #8a5a44;
   --color-danger: #b42318;
+  --color-danger-hover: #93190f;
 
   /* The only text sizes the app uses (a test rejects raw Tailwind sizes). logo is the AskMyDoc
      wordmark only; everything else picks one of the four below. */

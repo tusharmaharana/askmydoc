@@ -24,5 +24,5 @@ export function HealthStatus() {
   }, []);
 
   if (down.length === 0) return null;
-  return <p className="text-small text-sheet/80">Not reachable: {down.join(', ')}.</p>;
+  return <p className="text-small text-nav-muted">Not reachable: {down.join(', ')}.</p>;
 }

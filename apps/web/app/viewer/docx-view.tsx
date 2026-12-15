@@ -22,8 +22,14 @@ const UNTRUSTED = {
 } as const;
 
 // Tailwind's classes don't reach into the shadow root, so the marker colour is set here. It
-// comes after the file's styles and is !important so a file can't hide the highlight.
-const MARKER_CSS = 'mark[data-quote] { background: #EFE45A !important; color: #1B2A41 !important; }';
+// comes after the file's styles and is !important so a file can't hide the highlight. The
+// palette values are read from the page and written in literally: a var() would resolve inside
+// the shadow root, where the file's own CSS could redefine it.
+function markerCss() {
+  const palette = getComputedStyle(document.documentElement);
+  const color = (name: string) => palette.getPropertyValue(name).trim();
+  return `mark[data-quote] { background: ${color('--color-marker')} !important; color: ${color('--color-ink')} !important; }`;
+}
 
 // Even a fixed-position host resolves against this frame and is clipped to it.
 const FRAME = { contain: 'layout paint', position: 'relative', overflow: 'hidden' } as const;
@@ -61,7 +67,7 @@ export default function DocxView({ blob, quote }: RendererProps) {
         const body = document.createElement('div');
         body.append(...staging.childNodes);
         const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
-        shadow.replaceChildren(...styles, body, styleElement(MARKER_CSS));
+        shadow.replaceChildren(...styles, body, styleElement(markerCss()));
         setState('shown');
         // The searched root holds no <style>, so the quote can't match a font name in the CSS.
         if (!quote) return;

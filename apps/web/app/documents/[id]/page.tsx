@@ -34,14 +34,8 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       title={document?.title ?? ''}
       subtitle={document ? 'Answers come from the active file' : undefined}
       back={BACK}
-      actions={
-        document && (
-          <>
-            <UploadButton label="Upload new version" onUpload={upload} />
-            <p className="text-small text-muted">{UPLOAD_HINT}</p>
-          </>
-        )
-      }
+      actions={document && <UploadButton label="Upload new version" onUpload={upload} />}
+      aside={document && UPLOAD_HINT}
     >
       <div className="px-8 py-6">
         {failed && (

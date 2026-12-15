@@ -12,27 +12,53 @@ export const HEADER_BAR = `flex ${HEADER_HEIGHT} shrink-0 items-start pt-6`;
 type HeaderProps = {
   title: string;
   subtitle?: string;
-  /** Shows a ← link to this path before the title. */
+  /** Shows a back button to this path before the title. */
   back?: { href: string; label: string };
-  /** Controls at the end of the header, e.g. an upload button. */
+  /** Controls on the title row, at the end, e.g. an upload button. */
   actions?: ReactNode;
+  /** A note on the subtitle row, under the actions, e.g. the upload limits. */
+  aside?: ReactNode;
 };
 
-export function PageHeader({ title, subtitle, back, actions }: HeaderProps) {
+function ChevronLeft() {
   return (
-    <header className={`${HEADER_BAR} justify-between gap-4 border-b border-rule px-8`}>
-      <div className="flex min-w-0 items-start gap-3">
-        {back && (
-          <Link href={back.href} aria-label={back.label} title={back.label} className={BUTTON.icon}>
-            <span aria-hidden="true">←</span>
-          </Link>
-        )}
-        <div className="min-w-0">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12.5 4.5 7 10l5.5 5.5" />
+    </svg>
+  );
+}
+
+// Two fixed rows (title row as tall as a button, then the subtitle row) so subtitles sit at the
+// same height on every page and in the viewer.
+export function PageHeader({ title, subtitle, back, actions, aside }: HeaderProps) {
+  return (
+    <header className={`${HEADER_BAR} gap-3 border-b border-rule px-8`}>
+      {back && (
+        <Link href={back.href} aria-label={back.label} title={back.label} className={BUTTON.back}>
+          <ChevronLeft />
+        </Link>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex h-9 items-center justify-between gap-4">
           <h1 className="truncate font-serif text-title font-semibold">{title}</h1>
-          {subtitle && <p className="mt-1 truncate text-small text-muted">{subtitle}</p>}
+          {actions}
         </div>
+        {(subtitle || aside) && (
+          <div className="mt-1 flex justify-between gap-4 text-small text-muted">
+            <p className="truncate">{subtitle}</p>
+            {aside && <p className="shrink-0">{aside}</p>}
+          </div>
+        )}
       </div>
-      {actions && <div className="flex shrink-0 flex-col items-end gap-1">{actions}</div>}
     </header>
   );
 }

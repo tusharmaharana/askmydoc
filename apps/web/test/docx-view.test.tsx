@@ -165,11 +165,15 @@ describe('DocxView', () => {
     expect(shadow.querySelector('style')?.textContent).toContain('contain: none');
   });
 
-  it('styles the marked quote inside the viewer', async () => {
+  it('styles the marked quote with the palette marker, written in literally', async () => {
+    // jsdom doesn't load globals.css, so the palette token is set here.
+    document.documentElement.style.setProperty('--color-marker', '#efe45a');
     renders(`<p>${QUOTE}</p>`);
     const shadow = await shown(QUOTE);
     const css = Array.from(shadow.querySelectorAll('style'), (s) => s.textContent).join('\n');
-    expect(css).toMatch(/mark\[data-quote\][^}]*#EFE45A/i);
+    expect(css).toMatch(/mark\[data-quote\][^}]*#efe45a/i);
+    expect(css).not.toContain('var(--color-marker)');
+    document.documentElement.style.removeProperty('--color-marker');
   });
 
   it('marks the quote in the text, not in a stylesheet that repeats it', async () => {

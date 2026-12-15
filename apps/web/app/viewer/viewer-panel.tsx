@@ -82,30 +82,36 @@ function ViewerBody({ target, onClose }: { target: ViewerTarget; onClose(): void
 
   return (
     <>
-      <header className={`${HEADER_BAR} justify-between gap-4 border-b border-rule px-6`}>
-        <div className="min-w-0">
+      <header className={`${HEADER_BAR} border-b border-rule px-6`}>
+        {/* Same two rows as the page header, so the subtitle lines meet across the divider. */}
+        <div className="min-w-0 flex-1">
+          <div className="flex h-9 items-center justify-between gap-4">
+            <h2 className="truncate font-serif text-title font-semibold">
+              {loaded.kind === 'found' ? loaded.document.title : ''}
+            </h2>
+            <button
+              type="button"
+              aria-label="Close viewer"
+              className={BUTTON.icon}
+              onClick={onClose}
+            >
+              ✕
+            </button>
+          </div>
           {loaded.kind === 'found' && (
-            <>
-              <h2 className="truncate font-serif text-title font-semibold">
-                {loaded.document.title}
-              </h2>
-              <p className="mt-1 text-small text-muted">
-                <span>{loaded.version.filename}</span>
-                {' · '}
-                <span>{`uploaded ${formatWhen(loaded.version.createdAt)}`}</span>
-                {pageCount !== null && pageShown !== null && (
-                  <>
-                    {' · '}
-                    <span>{`page ${pageShown} of ${pageCount}`}</span>
-                  </>
-                )}
-              </p>
-            </>
+            <p className="mt-1 truncate text-small text-muted">
+              <span>{loaded.version.filename}</span>
+              {' · '}
+              <span>{`uploaded ${formatWhen(loaded.version.createdAt)}`}</span>
+              {pageCount !== null && pageShown !== null && (
+                <>
+                  {' · '}
+                  <span>{`page ${pageShown} of ${pageCount}`}</span>
+                </>
+              )}
+            </p>
           )}
         </div>
-        <button type="button" aria-label="Close viewer" className={BUTTON.icon} onClick={onClose}>
-          ✕
-        </button>
       </header>
       <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
         {loaded.kind === 'loading' && <Note>Loading…</Note>}

@@ -34,7 +34,9 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
 
   return (
     <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 pb-5 text-sheet">
-      <div className={`${HEADER_HEIGHT} -mx-3 flex shrink-0 items-center border-b border-sheet/20 px-6`}>
+      <div
+        className={`${HEADER_HEIGHT} -mx-3 flex shrink-0 items-center border-b border-nav-rule px-6`}
+      >
         <p className="font-serif text-logo font-semibold">AskMyDoc</p>
       </div>
       <ul className="mt-4 space-y-1">
@@ -45,7 +47,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
               <Link
                 href={href}
                 aria-current={current ? 'page' : undefined}
-                className={`flex items-center gap-2 rounded-md px-3 py-2 ${current ? 'bg-sheet/15 font-semibold' : 'hover:bg-sheet/10'}`}
+                className={`flex items-center gap-2 rounded-md px-3 py-2 ${current ? 'bg-nav-current font-semibold' : 'hover:bg-nav-hover'}`}
               >
                 {label}
                 {href === '/ask' && askBusy && (
@@ -60,7 +62,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
           );
         })}
       </ul>
-      <div className="mt-auto space-y-3 border-t border-sheet/20 px-3 pt-4 text-small">
+      <div className="mt-auto space-y-3 border-t border-nav-rule px-3 pt-4 text-small">
         <div className="flex items-center gap-2">
           {me.avatarUrl && <img src={me.avatarUrl} alt="" className="h-6 w-6 rounded-full" />}
           <span>{me.login}</span>

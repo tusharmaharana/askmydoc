@@ -20,6 +20,22 @@ describe('design scale', () => {
     expect(offenders.map((file) => file.slice(APP.length + 1))).toEqual([]);
   });
 
+  it('colours only with named palette tokens: no opacity tweaks, filters or raw hex', () => {
+    const offPalette = [
+      /\b(?:bg|text|border|divide|ring|outline|fill|stroke)-[a-z-]+\/\d+/,
+      /\bbrightness-\d+/,
+      /#[0-9a-fA-F]{6}\b/,
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|red|green|blue|amber|yellow)-?/,
+    ];
+    const offenders = sources(APP).flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      return offPalette
+        .filter((re) => re.test(text))
+        .map((re) => `${file.slice(APP.length + 1)} ${re}`);
+    });
+    expect(offenders).toEqual([]);
+  });
+
   it('gives every button variant the same height and text size', () => {
     for (const variant of Object.values(BUTTON)) {
       expect(variant).toMatch(/\bh-9\b/);

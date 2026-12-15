@@ -63,7 +63,7 @@ export function ConfirmDialog({
       aria-labelledby={titleId}
       onCancel={cancel}
       onKeyDown={(event) => event.key === 'Escape' && cancel(event)}
-      className="m-auto max-w-sm rounded-lg border border-rule bg-sheet p-6 text-ink backdrop:bg-ink/40"
+      className="m-auto max-w-sm rounded-lg border border-rule bg-sheet p-6 text-ink backdrop:bg-scrim"
     >
       {open && (
         <>
