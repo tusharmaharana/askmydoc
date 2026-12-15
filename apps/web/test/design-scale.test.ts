@@ -69,7 +69,7 @@ describe('design scale', () => {
     expect(offenders.map((file) => file.slice(APP.length + 1))).toEqual([]);
     const layout = readFileSync(join(APP, 'layout.tsx'), 'utf8');
     expect(layout.match(/^import \{([^}]*)\} from 'next\/font\/google';/m)?.[1]?.trim()).toBe(
-      'Public_Sans',
+      'Inter',
     );
     expect(readFileSync(join(APP, 'globals.css'), 'utf8')).not.toContain('--font-serif');
   });

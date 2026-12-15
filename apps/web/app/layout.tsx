@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { Public_Sans } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { AppShell } from './app-shell';
 import './globals.css';
 
-const ui = Public_Sans({ subsets: ['latin'], variable: '--font-ui' });
+const ui = Inter({ subsets: ['latin'], variable: '--font-ui' });
 
 export const metadata: Metadata = {
   title: 'AskMyDoc',
