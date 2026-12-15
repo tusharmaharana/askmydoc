@@ -111,6 +111,17 @@ describe('Viewer', () => {
     expect(panel.textContent).toContain('<script>alert(1)</script>');
     expect(panel.textContent).toContain('a link');
     expect(panel.querySelector('mark[data-quote]')?.textContent).toBe(QUOTE);
+    expect(within(panel).queryByText(/Couldn't mark/)).toBeNull();
+  });
+
+  it('notes when the quote could not be marked in a text file', async () => {
+    signedIn({ [`GET ${FILE_PATH}`]: () => file('Chain care.\nCheck the tyres.') });
+    await citeFromAsk();
+    const panel = await viewer();
+    await within(panel).findByText(/Chain care\./);
+    expect(
+      await within(panel).findByText("Couldn't mark the exact passage on this page"),
+    ).toBeTruthy();
   });
 
   it('says a deleted file has been deleted without requesting it', async () => {
@@ -176,6 +187,7 @@ describe('Viewer', () => {
     const panel = await viewer();
     await within(panel).findByText(/Chain care\./);
     expect(panel.querySelector('mark')).toBeNull();
+    expect(within(panel).queryByText(/Couldn't mark/)).toBeNull();
   });
 
   it('closes on sign-out', async () => {

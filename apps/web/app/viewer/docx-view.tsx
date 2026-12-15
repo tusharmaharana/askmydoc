@@ -36,6 +36,7 @@ function styleElement(css: string) {
 
 export default function DocxView({ blob, quote }: RendererProps) {
   const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading');
+  const [unmarked, setUnmarked] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,7 +64,10 @@ export default function DocxView({ blob, quote }: RendererProps) {
         shadow.replaceChildren(...styles, body, styleElement(MARKER_CSS));
         setState('shown');
         // The searched root holds no <style>, so the quote can't match a font name in the CSS.
-        if (quote) markQuote(body, quote)?.scrollIntoView?.({ block: 'center' });
+        if (!quote) return;
+        const mark = markQuote(body, quote);
+        if (mark) mark.scrollIntoView?.({ block: 'center' });
+        else setUnmarked(true);
       })
       .catch(() => live && setState('failed'));
     return () => {
@@ -75,6 +79,7 @@ export default function DocxView({ blob, quote }: RendererProps) {
   return (
     <>
       {state === 'loading' && <p className="text-muted">Loading…</p>}
+      {unmarked && <p className="text-muted">Couldn&apos;t mark the exact passage on this page</p>}
       {/* The file's CSS can style its own shadow host, so the containment sits on a parent it
           can't reach, as a literal style rather than Tailwind's overridable variables. */}
       <div data-docx-frame="" style={FRAME}>

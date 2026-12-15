@@ -24,7 +24,7 @@ function failureText(error: string | null): string {
 }
 
 function StatusPill({ version }: { version: VersionSummary }) {
-  if (version.status === 'failed') return <Pill tone="danger">Failed</Pill>;
+  if (version.status === 'failed') return <Pill tone="refuse">Failed</Pill>;
   if (version.status !== 'ready') return <Pill tone="muted">Processing…</Pill>;
   return version.isActive ? <Pill tone="ink">Active</Pill> : <Pill tone="muted">Inactive</Pill>;
 }

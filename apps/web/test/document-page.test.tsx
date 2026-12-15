@@ -122,7 +122,7 @@ describe('Document page', () => {
     expect(within(rowOf('leave.txt')).getByText('Inactive')).toBeTruthy();
     expect(within(rowOf('leave-draft.docx')).getByText('Processing…')).toBeTruthy();
     const failedRow = rowOf('scan.pdf');
-    expect(within(failedRow).getByText('Failed')).toBeTruthy();
+    expect(within(failedRow).getByText('Failed').className).toContain('text-refuse');
     expect(within(failedRow).getByText('No text was found in this file.')).toBeTruthy();
     expect(failedRow.textContent).not.toContain('document is empty');
   });

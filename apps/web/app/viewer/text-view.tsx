@@ -27,6 +27,7 @@ const SAFE_COMPONENTS = {
 
 export default function TextView({ blob, quote, markdown }: RendererProps & { markdown: boolean }) {
   const [text, setText] = useState<string | null>(null);
+  const [unmarked, setUnmarked] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -41,21 +42,26 @@ export default function TextView({ blob, quote, markdown }: RendererProps & { ma
     if (text === null || !quote || !root.current) return;
     // Strict Mode runs effects twice in development; marking again would nest the marks.
     if (root.current.querySelector('mark[data-quote]')) return;
-    markQuote(root.current, quote)?.scrollIntoView?.({ block: 'center' });
+    const mark = markQuote(root.current, quote);
+    if (mark) mark.scrollIntoView?.({ block: 'center' });
+    else setUnmarked(true);
   }, [text, quote]);
 
   if (text === null) return <p className="text-muted">Loading…</p>;
   return (
-    <div ref={root} className="font-serif leading-relaxed">
-      {markdown ? (
-        <div className="space-y-3 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
-          <Markdown remarkPlugins={[rawHtmlAsText]} components={SAFE_COMPONENTS}>
-            {text}
-          </Markdown>
-        </div>
-      ) : (
-        <pre className="font-serif whitespace-pre-wrap">{text}</pre>
-      )}
-    </div>
+    <>
+      {unmarked && <p className="text-muted">Couldn&apos;t mark the exact passage on this page</p>}
+      <div ref={root} className="font-serif leading-relaxed">
+        {markdown ? (
+          <div className="space-y-3 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
+            <Markdown remarkPlugins={[rawHtmlAsText]} components={SAFE_COMPONENTS}>
+              {text}
+            </Markdown>
+          </div>
+        ) : (
+          <pre className="font-serif whitespace-pre-wrap">{text}</pre>
+        )}
+      </div>
+    </>
   );
 }

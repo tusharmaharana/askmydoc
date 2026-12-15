@@ -265,7 +265,7 @@ describe('Answer', () => {
     expect(onCite).toHaveBeenCalledTimes(2);
   });
 
-  it('shows a refusal in the refuse style with its secondary line', () => {
+  it('shows an unchecked reply as a refusal without the no-evidence line', () => {
     render(
       <Answer
         reply={{ answer: '', citations: [], refused: true, reason: 'invalid_model_reply' }}
@@ -276,6 +276,9 @@ describe('Answer', () => {
       "The model's reply couldn't be checked against your documents, so it isn't shown. Try asking again.",
     );
     const refusalBlock = refusal.closest('.text-refuse');
+    // The no-evidence line would be untrue here: the documents may well hold the answer.
+    expect(refusalBlock?.textContent).toBe(refusal.textContent);
+    expect(screen.queryByText(/Nothing in your enabled documents/)).toBeNull();
     expect(refusalBlock?.className).toContain('border-l-2');
     expect(refusalBlock?.className).toContain('border-dashed');
     expect(refusalBlock?.className).toContain('border-refuse');

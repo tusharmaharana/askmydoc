@@ -50,6 +50,12 @@ describe('DocxView', () => {
     expect(root.querySelector('[onclick]')).toBeNull();
   });
 
+  it('notes when the quote could not be marked', async () => {
+    renders(`<p>${QUOTE}</p>`);
+    await shown('Part-time staff get 10 days');
+    expect(await screen.findByText("Couldn't mark the exact passage on this page")).toBeTruthy();
+  });
+
   it('shows the file from the top with no mark when there is no quote', async () => {
     renders(`<p>${QUOTE}</p>`);
     const root = await shown();

@@ -10,9 +10,11 @@ export function Answer({ reply, onCite }: { reply: AskResponse; onCite(c: Citati
     return (
       <div className="border-l-2 border-dashed border-refuse pl-3 text-refuse">
         <p className="font-serif">{refusalText(reply.reason)}</p>
-        <p className="mt-1 text-sm">
-          Nothing in your enabled documents answered this, so no answer is given.
-        </p>
+        {reply.reason === 'no_evidence' && (
+          <p className="mt-1 text-sm">
+            Nothing in your enabled documents answered this, so no answer is given.
+          </p>
+        )}
       </div>
     );
   }
