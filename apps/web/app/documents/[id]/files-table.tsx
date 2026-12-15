@@ -7,6 +7,7 @@ import { formatSize, formatWhen } from '../../format';
 import { ActionMenu, type MenuItem } from '../../ui/action-menu';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Pill } from '../../ui/pill';
+import { useViewer } from '../../viewer/viewer-context';
 
 // The pipeline stores a short English reason, not a code from the contract; anything unknown
 // falls back to the generic line so internal error text never reaches the page.
@@ -41,6 +42,7 @@ export function FilesTable({
 }) {
   const [deleting, setDeleting] = useState<VersionSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const viewer = useViewer();
   // A second select can arrive before the menu closes and re-renders.
   const activating = useRef(false);
 
@@ -63,6 +65,7 @@ export function FilesTable({
     setError(null);
     try {
       await deleteVersion(documentId, deleting.id);
+      if (viewer.target?.versionId === deleting.id) viewer.close();
       await refresh();
     } catch (err) {
       setError(errorText(err));

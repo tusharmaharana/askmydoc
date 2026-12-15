@@ -8,6 +8,7 @@ import { formatWhen } from '../format';
 import { ActionMenu } from '../ui/action-menu';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { Pill } from '../ui/pill';
+import { useViewer } from '../viewer/viewer-context';
 
 const FILE_TYPE: Record<string, string> = {
   'application/pdf': 'PDF',
@@ -38,6 +39,7 @@ export function DocumentsTable({
 }) {
   const [deleting, setDeleting] = useState<DocumentSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const viewer = useViewer();
 
   async function setState(document: DocumentSummary, state: DocumentSummary['state']) {
     setError(null);
@@ -54,6 +56,7 @@ export function DocumentsTable({
     setError(null);
     try {
       await deleteDocument(deleting.id);
+      if (viewer.target?.documentId === deleting.id) viewer.close();
       await refresh();
     } catch (err) {
       setError(errorText(err));

@@ -11,12 +11,19 @@ import { polyfillDialog } from './dialog';
 import { apiError, detail, json, stubApi, version } from './fake-api';
 
 // The page is rendered without the signed-in shell; viewer.test.tsx covers opening a file.
-vi.mock('../app/viewer/viewer-context', () => ({ useViewer: () => ({ open: vi.fn() }) }));
+const viewer = vi.hoisted(() => ({
+  target: null as { documentId: string; versionId: string } | null,
+  open: vi.fn(),
+  close: vi.fn(),
+}));
+vi.mock('../app/viewer/viewer-context', () => ({ useViewer: () => viewer }));
 
 beforeAll(polyfillDialog);
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  viewer.target = null;
+  viewer.close.mockClear();
 });
 
 const ID = '22222222-2222-4222-8222-000000000042';
@@ -220,6 +227,36 @@ describe('Document page', () => {
     await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'leave.txt' })).toBeNull());
     expect(api.calls(`DELETE ${PATH}/versions/${older.id}`)).toBe(1);
+  });
+
+  it('closes the viewer when the deleted file is the one open in it', async () => {
+    const third = { ...older, id: '33333333-3333-4333-8333-000000000005', filename: 'old.txt' };
+    let current = leave([active, older, third]);
+    const removeOnly = (id: string) => () => {
+      current = leave(current.versions.filter((v) => v.id !== id));
+      return new Response(null, { status: 204 });
+    };
+    stubApi({
+      [`GET ${PATH}`]: () => json(current),
+      [`DELETE ${PATH}/versions/${older.id}`]: removeOnly(older.id),
+      [`DELETE ${PATH}/versions/${third.id}`]: removeOnly(third.id),
+    });
+    viewer.target = { documentId: ID, versionId: older.id };
+    await renderPage();
+    await screen.findByRole('button', { name: 'leave.txt' });
+
+    const remove = async (filename: string) => {
+      await openMenu(filename);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+      );
+      await waitFor(() => expect(screen.queryByRole('button', { name: filename })).toBeNull());
+    };
+    await remove('old.txt');
+    expect(viewer.close).not.toHaveBeenCalled();
+    await remove('leave.txt');
+    expect(viewer.close).toHaveBeenCalledOnce();
   });
 
   it('shows a friendly error when an action fails', async () => {

@@ -9,10 +9,20 @@ import { UPLOAD_ACCEPT } from '../app/upload-rules';
 import { polyfillDialog } from './dialog';
 import { detail, doc, json, stubApi, version } from './fake-api';
 
+// The page is rendered without the signed-in shell, so the viewer is a stub each test can aim.
+const viewer = vi.hoisted(() => ({
+  target: null as { documentId: string; versionId: string } | null,
+  open: vi.fn(),
+  close: vi.fn(),
+}));
+vi.mock('../app/viewer/viewer-context', () => ({ useViewer: () => viewer }));
+
 beforeAll(polyfillDialog);
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  viewer.target = null;
+  viewer.close.mockClear();
 });
 
 const PDF = 'application/pdf';
@@ -165,6 +175,40 @@ describe('Documents page', () => {
     await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Leave policy' })).toBeNull());
     expect(api.calls(`DELETE /api/documents/${leave.id}`)).toBe(1);
+  });
+
+  it('closes the viewer when the deleted document is the one open in it', async () => {
+    const leave = row('Leave policy');
+    const memo = row('Memo');
+    let deleted: string[] = [];
+    const remove = (id: string) => () => {
+      deleted = [...deleted, id];
+      return new Response(null, { status: 204 });
+    };
+    stubApi({
+      'GET /api/documents': () => json([leave, memo].filter((d) => !deleted.includes(d.id))),
+      [`DELETE /api/documents/${leave.id}`]: remove(leave.id),
+      [`DELETE /api/documents/${memo.id}`]: remove(memo.id),
+    });
+    viewer.target = { documentId: leave.id, versionId: 'v-open' };
+    render(<DocumentsPage />);
+    await screen.findByRole('link', { name: 'Leave policy' });
+
+    await openMenu('Memo');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Memo' })).toBeNull());
+    expect(viewer.close).not.toHaveBeenCalled();
+
+    await openMenu('Leave policy');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Leave policy' })).toBeNull());
+    expect(viewer.close).toHaveBeenCalledOnce();
   });
 
   it('sends nothing when the delete is cancelled', async () => {
