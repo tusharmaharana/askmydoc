@@ -160,6 +160,28 @@ describe('migrate', () => {
 describe('schema constraints', () => {
   beforeEach(truncateUserData);
 
+  it('rejects a user with both a GitHub id and a password sign-in', async () => {
+    const error = await postgresError(
+      db().execute(
+        sql`insert into users (github_id, login, email, password_hash)
+            values (7, 'ann', 'ann@example.com', 'hash')`,
+      ),
+    );
+    expect(error.code).toBe('23514');
+  });
+
+  it('rejects an email without a password hash', async () => {
+    const error = await postgresError(
+      db().execute(sql`insert into users (login, email) values ('ann', 'ann@example.com')`),
+    );
+    expect(error.code).toBe('23514');
+  });
+
+  it('accepts a user with no sign-in method (fake auth)', async () => {
+    await db().execute(sql`insert into users (login) values ('fake')`);
+    expect(await count('users', 'login', 'fake')).toBe(1);
+  });
+
   it('generates tsv from the chunk text', async () => {
     const userId = await createUser();
     const versionId = await createVersion(userId, await createDocument(userId));

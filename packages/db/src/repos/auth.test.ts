@@ -4,10 +4,12 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeConnections, ownerDb } from '../connection';
 import { truncateUserData } from '../test-support';
 import {
+  createPasswordUser,
   createSession,
   deleteExpiredSessions,
   deleteSession,
   ensureUser,
+  getPasswordUserByEmail,
   getSessionUser,
   getUser,
   rotateSession,
@@ -86,6 +88,44 @@ describe('upsertGithubUser', () => {
       sql`select login from users where github_id = ${githubId}`,
     );
     expect(rows).toEqual([{ login: 'new-login' }]);
+  });
+});
+
+describe('password users', () => {
+  const uniqueEmail = () => `user-${randomUUID()}@example.com`;
+  const passwordHash = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
+
+  it('creates a user with no GitHub id and the given login', async () => {
+    const user = await createPasswordUser({ email: uniqueEmail(), login: 'ann', passwordHash });
+    expect(user).toEqual({
+      id: expect.any(String),
+      githubId: null,
+      login: 'ann',
+      name: null,
+      avatarUrl: null,
+    });
+  });
+
+  it('returns null when the email is taken', async () => {
+    const email = uniqueEmail();
+    await createPasswordUser({ email, login: 'ann', passwordHash });
+    expect(await createPasswordUser({ email, login: 'other', passwordHash: 'x' })).toBeNull();
+  });
+
+  it('finds the stored user and hash by email', async () => {
+    const email = uniqueEmail();
+    const user = await createPasswordUser({ email, login: 'ann', passwordHash });
+    expect(await getPasswordUserByEmail(email)).toEqual({ user, passwordHash });
+  });
+
+  it('returns null for an unknown email', async () => {
+    expect(await getPasswordUserByEmail(uniqueEmail())).toBeNull();
+  });
+
+  it('never returns a GitHub user', async () => {
+    const githubUser = await upsertGithubUser(profile(uniqueGithubId(), 'ann'));
+    expect(await getPasswordUserByEmail(githubUser.login)).toBeNull();
+    expect(await getPasswordUserByEmail('ann@example.com')).toBeNull();
   });
 });
 

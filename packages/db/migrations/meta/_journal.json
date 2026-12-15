@@ -36,6 +36,13 @@
       "when": 1797148562312,
       "tag": "0004_active_version_same_document",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797337838532,
+      "tag": "0005_password_signin",
+      "breakpoints": true
     }
   ]
 }

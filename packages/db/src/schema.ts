@@ -27,14 +27,27 @@ const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
-export const users = pgTable('users', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  githubId: bigint('github_id', { mode: 'number' }).unique(),
-  login: text('login').notNull(),
-  name: text('name'),
-  avatarUrl: text('avatar_url'),
-  createdAt: createdAt(),
-});
+// A user signs in with GitHub or with email and password, never both, so a guessed email
+// can't reach a GitHub account; fake-auth rows have neither.
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    githubId: bigint('github_id', { mode: 'number' }).unique(),
+    login: text('login').notNull(),
+    name: text('name'),
+    avatarUrl: text('avatar_url'),
+    email: text('email').unique(),
+    passwordHash: text('password_hash'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      'users_one_sign_in_method',
+      sql`(${t.githubId} is null or (${t.email} is null and ${t.passwordHash} is null)) and ((${t.email} is null) = (${t.passwordHash} is null))`,
+    ),
+  ],
+);
 
 // Every user_id references users(id) without cascade: account deletion must
 // delete the user's documents first.
