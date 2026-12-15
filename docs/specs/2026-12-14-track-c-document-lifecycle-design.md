@@ -12,7 +12,7 @@ Success: every row of the C endpoints in spec 0's API table works with the fake 
 
 ## Goals
 
-- `GET /documents/:id`, `PATCH /documents/:id`, `DELETE /documents/:id`, `POST /documents/:id/versions`, `POST /documents/:id/versions/:vid/activate`, `DELETE /documents/:id/versions/:vid`, as in spec 0's API table.
+- `GET /documents/:id`, `PATCH /documents/:id`, `DELETE /documents/:id`, `POST /documents/:id/versions`, `POST /documents/:id/versions/:vid/activate`, `DELETE /documents/:id/versions/:vid`, `GET /documents/:id/versions/:vid/file` (#162), as in spec 0's API table.
 - The remaining repo stubs implemented, with outcomes the routes can map to distinct HTTP answers (#31).
 - Delete removes rows (cascade), files (after commit) and BullMQ jobs; refused with 409 while processing.
 - Routes split one file per route under `documents/`.
@@ -97,6 +97,7 @@ All behind `requireUser`; every id param is validated as a uuid (non-uuid → 40
 | `POST /:id/versions` | Multipart `file`, same validation as create (shared helper extracted from the create route: size 413, type 415, malformed multipart 400 per #72). Document not found → 404 (the stored file is deleted). Store file under a new version id → `createVersion` → `enqueue`; enqueue failure → guarded `failed` write + 503 `queue_unavailable` (#69). → 201 `DocumentDetail`. Allowed while another version is processing; the document's current active version keeps answering. |
 | `POST /:id/versions/:vid/activate` | `activated` → 200 `DocumentDetail`; `not_found` → 404; `wrong_document` → 404 (the pair doesn't exist for this user; #31 suggested 400, 404 chosen since a version under another document is "not this document's version" and leaks nothing); `not_ready` → 409 `conflict`. Works on a disabled document (it only changes which version would be searched). |
 | `DELETE /:id/versions/:vid` | `deleted` → delete file, `removeJobs` → 204; `not_found`/`wrong_document` → 404; `active` → 409 `conflict`; `processing` → 409 `processing`. |
+| `GET /:id/versions/:vid/file` | `getVersion`; missing or `documentId` ≠ `:id` → 404; file missing in the store (`ENOENT`) → 404. Any status. → 200 with the exact stored bytes, `Content-Type` = stored mime (no charset added), `Content-Disposition: inline; filename="<ASCII fallback without quotes, backslashes, CR/LF>"; filename*=UTF-8''<RFC 5987>`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`. For the web viewer (#162). |
 
 ### Delete order and failure handling (#32 first half)
 

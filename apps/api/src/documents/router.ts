@@ -6,6 +6,7 @@ import { createDocumentRoute } from './create-document';
 import { deleteDocumentRoute } from './delete-document';
 import { deleteVersionRoute } from './delete-version';
 import { getDocumentRoute } from './get-document';
+import { getVersionFileRoute } from './get-version-file';
 import { listDocumentsRoute } from './list-documents';
 import { updateDocumentRoute } from './update-document';
 
@@ -20,5 +21,6 @@ export function createDocumentsRouter(deps: AppDeps): Router {
   router.post('/:id/versions', addVersionRoute(deps));
   router.post('/:id/versions/:vid/activate', activateVersionRoute());
   router.delete('/:id/versions/:vid', deleteVersionRoute(deps));
+  router.get('/:id/versions/:vid/file', getVersionFileRoute(deps));
   return router;
 }

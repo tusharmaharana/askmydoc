@@ -70,6 +70,10 @@ const idRoutes: [string, Attempt][] = [
     'POST /:id/versions/:vid/activate',
     { method: 'post', path: (w) => `${doc(w)}/versions/${w.a.v1}/activate` },
   ],
+  [
+    'GET /:id/versions/:vid/file',
+    { method: 'get', path: (w) => `${doc(w)}/versions/${w.a.v1}/file` },
+  ],
   ['POST /:id/versions', { method: 'post', path: (w) => `${doc(w)}/versions`, file: true }],
   ['DELETE /:id', { method: 'delete', path: doc }],
 ];
@@ -90,6 +94,10 @@ describe("R2: B gets 404 for A's ids and changes nothing", () => {
     [
       'DELETE /:id/versions/:vid',
       { method: 'delete', path: (w) => `/api/documents/${w.b.documentId}/versions/${w.a.v1}` },
+    ],
+    [
+      'GET /:id/versions/:vid/file',
+      { method: 'get', path: (w) => `/api/documents/${w.b.documentId}/versions/${w.a.v1}/file` },
     ],
   ])("%s with B's document and A's version", async (_name, attempt) => {
     await expectNotFoundAndAUnchanged(attempt);
@@ -217,7 +225,7 @@ describe('route-list guard', () => {
     expect(routesWithParams(new URL('../documents/router.ts', import.meta.url))).toEqual(
       [...covered].sort(),
     );
-    expect(covered.size).toBe(6);
+    expect(covered.size).toBe(7);
   });
 
   it('app.ts mounts every router it imports', () => {
