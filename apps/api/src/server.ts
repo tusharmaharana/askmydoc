@@ -31,6 +31,7 @@ import {
 } from '@askmydoc/db';
 import { createApp, type AppDeps } from './app';
 import { createGithubClient } from './auth/github-client';
+import { argon2Hasher } from './auth/password-hasher';
 import { modelsReachability } from './health';
 import {
   checkGithubEnv,
@@ -169,6 +170,7 @@ export async function startServer(options: ServerOptions): Promise<StartedServer
           clientSecret: options.env.GITHUB_CLIENT_SECRET ?? '',
           redirectUri: `${webOrigin}/api/auth/github/callback`,
         }),
+      passwords: options.passwords ?? argon2Hasher,
       webOrigin,
     };
     (options.registerJobHandlers ?? registerPipeline)(queue, deps);

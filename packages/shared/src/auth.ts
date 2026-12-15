@@ -9,3 +9,13 @@ export const Me = z.object({
   avatarUrl: z.url().nullable(),
 });
 export type Me = z.infer<typeof Me>;
+
+/**
+ * Body of `POST /api/auth/signup` and `POST /api/auth/login`. The email is trimmed here; the API
+ * lowercases it before storage and lookup. The 128-character cap bounds hashing cost.
+ */
+export const PasswordCredentials = z.object({
+  email: z.string().trim().pipe(z.email()),
+  password: z.string().min(8).max(128),
+});
+export type PasswordCredentials = z.infer<typeof PasswordCredentials>;

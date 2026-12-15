@@ -1,14 +1,9 @@
-import {
-  deleteExpiredSessions,
-  deleteSession,
-  getUser,
-  rotateSession,
-  upsertGithubUser,
-} from '@askmydoc/db';
+import { deleteSession, getUser, upsertGithubUser } from '@askmydoc/db';
 import type { Me } from '@askmydoc/shared';
 import { Router } from 'express';
 import type { AppDeps } from '../app';
 import { sendError } from '../middleware/error-handler';
+import { issueSession } from './issue-session';
 import { requireUser } from './require-user';
 import {
   cookieOptions,
@@ -16,7 +11,6 @@ import {
   readCookie,
   sameToken,
   SESSION_COOKIE,
-  SESSION_TTL_MS,
   sessionIdFor,
   STATE_COOKIE,
   STATE_TTL_MS,
@@ -59,22 +53,7 @@ export function createAuthRouter(deps: AppDeps): Router {
     }
     // The access token is dropped here: read:user is needed only to sign in.
     const user = await upsertGithubUser(profile);
-    // Rotate: a session token planted in this browser before sign-in must not stay valid.
-    const previous = readCookie(req, SESSION_COOKIE);
-    const token = newToken();
-    await rotateSession(
-      previous ? sessionIdFor(previous) : undefined,
-      sessionIdFor(token),
-      user.id,
-      new Date(Date.now() + SESSION_TTL_MS),
-    );
-    try {
-      await deleteExpiredSessions();
-    } catch (err) {
-      // getSessionUser already rejects expired rows, so a failed sweep must not block sign-in.
-      console.warn('Session cleanup failed:', err instanceof Error ? err.message : err);
-    }
-    res.cookie(SESSION_COOKIE, token, { ...sessionCookie, maxAge: SESSION_TTL_MS });
+    await issueSession(req, res, user.id, webOrigin);
     res.redirect(toWeb('/'));
   });
 

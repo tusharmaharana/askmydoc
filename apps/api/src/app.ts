@@ -2,6 +2,7 @@ import type { AppConfig, ChatModel, Embedder, FileStore, JobQueue } from '@askmy
 import express, { type Express } from 'express';
 import { createAskRouter } from './ask/router';
 import type { GithubClient } from './auth/github-client';
+import type { PasswordHasher } from './auth/password-hasher';
 import { requireUser } from './auth/require-user';
 import { createAuthRouter } from './auth/router';
 import { createDocumentsRouter } from './documents/router';
@@ -27,6 +28,7 @@ export interface AppDeps {
    */
   fakeAuth: boolean;
   github: GithubClient;
+  passwords: PasswordHasher;
   /** Where the browser runs (`WEB_ORIGIN`); every auth redirect and cookie targets it. */
   webOrigin: string;
 }
