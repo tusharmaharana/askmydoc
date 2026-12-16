@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { errorText } from './api';
 import { HealthStatus } from './health-status';
 import { useSession } from './session';
-import { HEADER_HEIGHT } from './ui/page-layout';
+import { FOOTER_HEIGHT, HEADER_HEIGHT } from './ui/page-layout';
 import { useToast } from './ui/toast';
 import { BUTTON } from './ui/button';
 import { CONTROL } from './ui/button';
@@ -34,7 +34,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
   }
 
   return (
-    <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 pb-5 text-sheet">
+    <nav className="on-ink flex w-56 shrink-0 flex-col bg-ink px-3 text-sheet">
       <div
         className={`${HEADER_HEIGHT} -mx-3 flex shrink-0 items-center border-b border-nav-rule px-6`}
       >
@@ -63,7 +63,7 @@ export function Sidebar({ askBusy }: { askBusy: boolean }) {
           );
         })}
       </ul>
-      <div className="mt-auto space-y-3 border-t border-nav-rule px-3 pt-4 text-small">
+      <div className={`${FOOTER_HEIGHT} -mx-3 mt-auto shrink-0 space-y-3 border-t border-nav-rule px-6 pt-4 text-small`}>
         <div className="flex items-center gap-2">
           {me.avatarUrl && <img src={me.avatarUrl} alt="" className="h-6 w-6 rounded-full" />}
           <span>{me.login}</span>

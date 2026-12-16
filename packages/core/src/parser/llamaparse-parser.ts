@@ -12,6 +12,8 @@ import { stripNul } from './strip-nul';
  *   deletes the job and its results; the docs don't say it removes the uploaded source, which
  *   LlamaIndex keeps for 48 hours)
  * - `disable_cache: true` (top level of the configuration) skips and invalidates the result cache
+ * - `output_options.markdown.tables.output_tables_as_markdown`: tables come back as HTML unless
+ *   this is true; `merge_continued_tables` joins a table split across pages
  * - `GET /api/v2/parse?page_size=1` lists jobs; used as the key check because it sends no document
  * Auth is `Authorization: Bearer <key>`.
  */
@@ -22,6 +24,10 @@ const CONFIGURATION = JSON.stringify({
   tier: 'cost_effective',
   version: 'latest',
   disable_cache: true,
+  // The chunker and citation quote matching read pipe tables only; HTML tables broke both (#237).
+  output_options: {
+    markdown: { tables: { output_tables_as_markdown: true, merge_continued_tables: true } },
+  },
 });
 
 // The filename never leaves us: the upload is named by its resolved type, which is all LlamaParse
