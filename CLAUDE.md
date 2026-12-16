@@ -40,7 +40,8 @@ TypeScript, Node 22 LTS (enforced by `engine-strict`), npm workspaces. Next.js +
 
 ## Git and change size
 - Conventional commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`; subject references the issue, e.g. `feat: add withUser helper (#12)`.
-- Work on a branch (one per spec/track), never directly on `master`. Don't merge — the user merges.
+- `staging` is the integration branch. Branch every fix and feature off `staging` and open its PR against `staging`, never directly on `staging` or `master`. Don't merge unless the user asks — the user merges.
+- Only the user moves `staging` to `master`, with their own PR once staging is fully tested. Never open a PR against `master`.
 - One commit per issue, ~200 lines of production code max (tests not counted). Larger issues are split into commits that each leave the code runnable and tests passing.
 - Commit body explains why the change is needed, not only what changed.
 
