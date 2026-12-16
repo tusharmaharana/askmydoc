@@ -8,6 +8,12 @@ import { BUTTON } from './button';
  */
 export const HEADER_HEIGHT = 'h-24';
 
+/**
+ * The fixed height of every bottom bar: the sidebar's account footer and the ask composer.
+ * Sharing it keeps their top borders on one line; it leaves room for the health warning.
+ */
+export const FOOTER_HEIGHT = 'h-32';
+
 /** Padding of a page's scrolling body; the sidebar's links start at the same top offset. */
 export const PAGE_BODY = 'px-8 py-6';
 export const HEADER_BAR = `flex ${HEADER_HEIGHT} shrink-0 items-start pt-6`;

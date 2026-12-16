@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Answer } from './answer';
-import { PageHeader, PAGE_BODY } from '../ui/page-layout';
+import { FOOTER_HEIGHT, PageHeader, PAGE_BODY } from '../ui/page-layout';
 import { useViewer } from '../viewer/viewer-context';
 import { useConversation, type Turn } from './conversation';
 import { BUTTON } from '../ui/button';
@@ -70,6 +70,7 @@ export default function AskPage() {
         <input
           ref={input}
           id="question"
+          autoComplete="off"
           className={`${INPUT} flex-1`}
           placeholder="Ask a question about your documents"
           value={question}
@@ -102,7 +103,7 @@ export default function AskPage() {
               ))}
             </ol>
           </div>
-          <div data-composer="docked" className="shrink-0 border-t border-rule px-8 py-4">
+          <div data-composer="docked" className={`${FOOTER_HEIGHT} shrink-0 border-t border-rule px-8 pt-4`}>
             <div className="mx-auto max-w-3xl">{composer}</div>
           </div>
         </>
